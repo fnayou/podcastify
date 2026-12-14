@@ -11,6 +11,8 @@ this page covers Compose, the environment variables and hardening.
 
 ## Docker Compose
 
+Save this as `compose.yaml`, then run `docker compose up -d`:
+
 ```yaml
 services:
   podcastify:
@@ -66,7 +68,7 @@ PGID=1000
 
 Compose passes these through from `.env` or your shell. A variable you leave unset takes the image default shown above.
 
-The paths inside the container are fixed: `/app/public`, `/app/podcasts` and `/app/.cache`. To keep your data elsewhere on the host, change the left side of the volume mounts in `docker-compose.yml` (see [ADR 0004](https://github.com/fnayou/podcastify/blob/main/docs/adr/0004-path-env-vars-are-internal.md)).
+The paths inside the container are fixed: `/app/public`, `/app/podcasts` and `/app/.cache`. To keep your data elsewhere on the host, change the left side of the volume mounts in `compose.yaml` (see [ADR 0004](https://github.com/fnayou/podcastify/blob/main/docs/adr/0004-path-env-vars-are-internal.md)).
 
 ## Index Page
 

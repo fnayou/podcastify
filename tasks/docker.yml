@@ -105,7 +105,7 @@ tasks:
       - echo "Base images updated."
 
   compose:config:
-    desc: Show resolved docker-compose config
+    desc: Show resolved Compose config
     silent: true
     cmds:
       - "{{.COMPOSE}} config"

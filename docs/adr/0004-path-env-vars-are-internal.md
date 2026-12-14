@@ -7,7 +7,7 @@ Accepted
 ## Context
 
 `PODCASTS_ROOT`, `PUBLIC_ROOT` and `CACHE_ROOT` were passed through
-`docker-compose.yml`, listed in `.env.example` and in the `docs/deployment.md`
+`compose.yaml`, listed in `.env.example` and in the `docs/deployment.md`
 table. Only the generator honoured them. Caddy serves `/app/public`
 (`docker/podcastify/Caddyfile`), the entrypoint prepares `/app/public`,
 `/app/podcasts` and `/app/.cache`, and the Dockerfile points Caddy's state at
@@ -19,7 +19,7 @@ generator write feeds where Caddy did not look, and no error was reported
 
 Option (a) of the audit: the three variables are internal defaults of the image
 (`docker/podcastify/Dockerfile`) and `podcastify/config.py`. They are removed
-from `docker-compose.yml`, `.env.example`, the `docs/deployment.md` table and
+from `compose.yaml`, `.env.example`, the `docs/deployment.md` table and
 the README example. To store data elsewhere, change the host side of the volume
 mounts. The container paths stay `/app/public`, `/app/podcasts` and
 `/app/.cache`.
@@ -46,4 +46,4 @@ supported way to configure the image.
 - `docs/audit/2026-10/docker.md` (DOCKER-06)
 - `docker/podcastify/Dockerfile`
 - `docker/podcastify/Caddyfile`
-- `docker-compose.yml`
+- `compose.yaml`
