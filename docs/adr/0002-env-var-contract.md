@@ -59,4 +59,4 @@ migration note.
 - `Config` and `_coerce_bool` in `podcastify/config.py`
 - site address in `docker/podcastify/Caddyfile`
 - `ENV` block of `docker/podcastify/Dockerfile`
-- `environment:` list of `docker-compose.yml`
+- `environment:` list of `compose.yaml`
