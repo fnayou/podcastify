@@ -12,6 +12,16 @@ Each log line reads `<time> <LEVEL> <logger>: <message>`. Search the message tex
 - Create a config: `task podcastify:new NAME=myshow`
 - Ensure the filename ends with `-podcast.yaml`
 
+### "Feed <name>.xml has no config ...; it is still served unchanged"
+
+**Symptom:** `WARNING podcastify.cli: Feed oldshow.xml has no config in /app/podcasts; it is still served unchanged`.
+
+**Cause:** A podcastify-generated feed exists in `public/`, but no discovered config has its name. The feed may be an
+intentionally preserved feed or the config mount may be missing.
+
+**Fix:** Check that the config mount is present and restore `podcasts/oldshow-podcast.yaml` if the show is still active.
+To end a show, set `complete: true`; to withdraw it, set `retired: true` in its config.
+
 ### "Public directory missing for <name>"
 
 **Symptom:** `WARNING podcastify.cli: Public directory missing for myshow: /app/public/myshow`, followed by `Create directory and place MP3 files there`. No feed is written for this podcast.

@@ -101,6 +101,11 @@ class TestListed:
 
     def test_has_a_field_description(self):
         assert PodcastChannelModel.model_fields["listed"].description
+        assert PodcastChannelModel.model_fields["retired"].default is None
+        assert PodcastChannelModel.model_fields["retired"].description
+
+    def test_retired_accepts_an_empty_value(self):
+        assert PodcastChannelModel.model_validate({"title": "T", "description": "D", "retired": None}).retired is None
 
 
 class TestUnknownKeys:

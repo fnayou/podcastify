@@ -129,6 +129,7 @@ class PodcastChannelModel(BaseModel):
     type: Optional[str] = Field(None, description="`episodic` or `serial`")
     block: Optional[bool] = Field(None, description="If `true`, prevents the podcast from appearing in iTunes")
     complete: Optional[bool] = Field(None, description="If `true`, marks the podcast as complete (no new episodes)")
+    retired: Optional[bool] = Field(None, description="If `true`, withdraws the feed with HTTP 410 Gone; reversible")
     new_feed_url: Optional[str] = Field(None, description="Redirect URL for subscribers if the feed moves")
     listed: bool = Field(
         True,

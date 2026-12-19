@@ -45,6 +45,7 @@ The tables below are generated from the models in `podcastify/parser.py`; do not
 | `type` | string | No | - | `episodic` or `serial` |
 | `block` | boolean | No | - | If `true`, prevents the podcast from appearing in iTunes |
 | `complete` | boolean | No | - | If `true`, marks the podcast as complete (no new episodes) |
+| `retired` | boolean | No | - | If `true`, withdraws the feed with HTTP 410 Gone; reversible |
 | `new_feed_url` | string | No | - | Redirect URL for subscribers if the feed moves |
 | `listed` | boolean | No | `true` | List this feed on the generated index page; false hides it from the page only, not from its URL |
 | `episodes` | list of episode | No | - | Explicit episode list; a non-empty list turns auto-discovery off, see [Episodes](#episodes) |
