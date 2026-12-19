@@ -50,7 +50,7 @@ class IndexPage:
         try:
             with path.open("r", encoding="utf-8") as f:
                 return f.readline().rstrip("\r\n") == cls.MARKER
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             return False
 
     @classmethod

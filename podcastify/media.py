@@ -124,7 +124,7 @@ class MediaProcessor:
             return None
         try:
             mtime = mp3_path.stat().st_mtime
-        except (OSError, FileNotFoundError):
+        except OSError, FileNotFoundError:
             return None
         key = (str(mp3_path), mtime)
         cls._load_disk_cache()
@@ -135,7 +135,7 @@ class MediaProcessor:
 
         try:
             file_size = mp3_path.stat().st_size
-        except (OSError, FileNotFoundError):
+        except OSError, FileNotFoundError:
             return cls._fail(mp3_path, key, "<size check failed>", persist)
 
         if file_size == 0:

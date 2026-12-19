@@ -5,7 +5,7 @@
 # Every tone file is 1 s, mono, 24 kHz, low bitrate, so each stays a few KB.
 set -eu
 
-IMAGE="alpine:3.22"
+IMAGE="alpine:3.25"
 OUT="$(cd "$(dirname "$0")" && pwd)/audio"
 mkdir -p "$OUT"
 

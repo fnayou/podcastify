@@ -4,12 +4,12 @@
 
 ### Rationale
 
-The base image `python:3.12-alpine3.22` pins the Alpine and Python versions. nginx comes from Alpine's package repository, so `apk upgrade` patches it with the rest of the base. An upstream Go binary such as Caddy cannot be patched that way: its bundled dependencies wait for the next upstream release (see [ADR 0009](adr/0009-nginx-replaces-caddy.md)). The Alpine packages `tini`, `su-exec`, `ca-certificates` and `nginx` are installed without version pins, after `apk upgrade --no-cache` has patched the base packages. Pinning those packages to patch revisions breaks as Alpine moves to newer revisions, so the maintenance burden outweighs the benefit.
+The base image `python:3.15-alpine3.25` pins the Alpine and Python versions. nginx comes from Alpine's package repository, so `apk upgrade` patches it with the rest of the base. An upstream Go binary such as Caddy cannot be patched that way: its bundled dependencies wait for the next upstream release (see [ADR 0009](adr/0009-nginx-replaces-caddy.md)). The Alpine packages `tini`, `su-exec`, `ca-certificates` and `nginx` are installed without version pins, after `apk upgrade --no-cache` has patched the base packages. Pinning those packages to patch revisions breaks as Alpine moves to newer revisions, so the maintenance burden outweighs the benefit.
 
 ### Decision
 
 - **nginx, tini, su-exec, ca-certificates**: Not pinned to specific patch revisions; `apk upgrade` runs at build time.
-- **Rationale**: The base image `python:3.12-alpine3.22` provides sufficient reproducibility for development and deployment. In production, users should run specific image digests (via `docker pull image@sha256:...`) rather than tags to ensure exact reproducibility.
+- **Rationale**: The base image `python:3.15-alpine3.25` provides sufficient reproducibility for development and deployment. In production, users should run specific image digests (via `docker pull image@sha256:...`) rather than tags to ensure exact reproducibility.
 - **Alternative**: If reproducibility across releases becomes critical, maintain a separate `alpine.versions.lock` file and use a more sophisticated build process (e.g., a shell script to query apk repos and pin available versions).
 
 ### Security

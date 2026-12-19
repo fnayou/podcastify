@@ -9,7 +9,7 @@ Tiny self-hosted podcast RSS generator. Drop MP3s into a folder, add a YAML conf
 
 ## Stack
 
-Python 3.12 (`podcastify/` package, thin `app.py` entry), PyYAML, pydantic, nginx (static server), tini (PID 1), Docker Compose, Taskfile (go-task).
+Python 3.15 (`podcastify/` package, thin `app.py` entry), PyYAML, pydantic, nginx (static server), tini (PID 1), Docker Compose, Taskfile (go-task).
 
 ## Layout
 
