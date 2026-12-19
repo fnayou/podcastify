@@ -41,7 +41,7 @@ class PodcastProcessor:
     def _unchanged(cls, out: Path, content: str) -> bool:
         try:
             current = out.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             return False
         return cls.BUILD_DATE.sub("", current) == cls.BUILD_DATE.sub("", content)
 
@@ -71,7 +71,7 @@ class PodcastProcessor:
         try:
             match = cls.BUILD_DATE.search(feed.read_text(encoding="utf-8"))
             return parsedate_to_datetime(match.group(1)) if match else None
-        except (OSError, UnicodeDecodeError, TypeError, ValueError):
+        except OSError, UnicodeDecodeError, TypeError, ValueError:
             return None
 
     def process_podcast(self, podcast_name: str, config_path: Path) -> bool:
