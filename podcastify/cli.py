@@ -28,6 +28,7 @@ class PodcastProcessor:
     TEMP_SUFFIX = ".xml.tmp"
     STALE_TEMP_AGE_SECONDS = 600
     BUILD_DATE = re.compile(r"<lastBuildDate>([^<]*)</lastBuildDate>")
+    GENERATED_FEED_MARKER = "<generator>podcastify</generator>"
 
     def __init__(self, dry_run: bool = False):
         self.dry_run = dry_run
@@ -74,6 +75,37 @@ class PodcastProcessor:
         except OSError, UnicodeDecodeError, TypeError, ValueError:
             return None
 
+    @classmethod
+    def _is_generated_feed(cls, feed: Path) -> bool:
+        try:
+            return cls.GENERATED_FEED_MARKER in feed.read_text(encoding="utf-8")
+        except OSError, UnicodeDecodeError:
+            return False
+
+    def _retire_podcast(self, podcast_name: str) -> bool:
+        feed = Config.PUBLIC_ROOT / f"{podcast_name}.xml"
+        marker_dir = Config.PUBLIC_ROOT / ".retired"
+        marker = marker_dir / podcast_name
+        url = f"{Config.BASE_URL}/{podcast_name}.xml"
+        if self.dry_run or not Config.PUBLISH_XML:
+            action = "would delete generated feed and write retirement marker"
+            if not self._is_generated_feed(feed):
+                action = "would keep unmarked feed and write retirement marker"
+            logger.info(f"Would retire {podcast_name}: {action}; {url} answers 410 Gone")
+            return True
+        try:
+            if self._is_generated_feed(feed):
+                feed.unlink()
+            marker_dir.mkdir(mode=0o755, parents=True, exist_ok=True)
+            os.chmod(marker_dir, 0o755)
+            marker.touch()
+            os.chmod(marker, 0o644)
+        except OSError as e:
+            logger.error(f"Failed to retire {podcast_name}: {e}")
+            return False
+        logger.info(f"Retired {podcast_name}: {url} answers 410 Gone")
+        return True
+
     def process_podcast(self, podcast_name: str, config_path: Path) -> bool:
         try:
             logger.debug(f"Processing podcast: {podcast_name}")
@@ -100,6 +132,16 @@ class PodcastProcessor:
                     f"Config name '{cfg_name}' differs from filename-derived "
                     f"name '{podcast_name}'; using '{podcast_name}'"
                 )
+
+            marker = Config.PUBLIC_ROOT / ".retired" / podcast_name
+            if validated.retired:
+                return self._retire_podcast(podcast_name)
+            if marker.exists():
+                if self.dry_run or not Config.PUBLISH_XML:
+                    logger.info(f"Would restore {podcast_name}: remove retirement marker {marker}")
+                else:
+                    marker.unlink()
+                    logger.info(f"Feed back for {podcast_name}: removed retirement marker")
 
             pub_dir = Config.PUBLIC_ROOT / podcast_name
             if not pub_dir.exists():
@@ -206,6 +248,13 @@ class PodcastProcessor:
         failed = len(configs) - ok
         if not self.sync_index():
             failed += 1
+        if Config.PODCASTS_ROOT.exists() and Config.PUBLIC_ROOT.is_dir():
+            configured_names = {name for name, _ in configs}
+            for feed in Config.PUBLIC_ROOT.glob("*.xml"):
+                if feed.stem not in configured_names and self._is_generated_feed(feed):
+                    logger.warning(
+                        f"Feed {feed.name} has no config in {Config.PODCASTS_ROOT}; it is still served unchanged"
+                    )
         logger.info(f"Processing complete: {ok}/{len(configs)} successful")
         return failed
 

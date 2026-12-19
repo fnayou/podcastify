@@ -200,6 +200,89 @@ class TestProcessPodcast:
         assert any("Validated" in record.message for record in caplog.records)
 
 
+class TestRetiredPodcast:
+    def _config(self, tmp_path, retired=True):
+        cfg = tmp_path / "myshow-podcast.yaml"
+        cfg.write_text(
+            yaml.safe_dump({"title": "My Show", "description": "Desc", "retired": retired}),
+            encoding="utf-8",
+        )
+        return cfg
+
+    def test_retirement_removes_generated_feed_and_writes_public_marker(self, tmp_path, monkeypatch, caplog, mocker):
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
+        monkeypatch.setattr("podcastify.config.Config.PUBLISH_XML", True)
+        cfg = self._config(tmp_path)
+        feed = tmp_path / "myshow.xml"
+        feed.write_text("<generator>podcastify</generator>", encoding="utf-8")
+        proc = PodcastProcessor()
+        discover = mocker.spy(proc.episode_manager, "discover_episodes")
+
+        assert proc.process_podcast("myshow", cfg) is True
+
+        marker = tmp_path / ".retired" / "myshow"
+        assert not feed.exists()
+        assert marker.is_file() and marker.read_bytes() == b""
+        assert marker.stat().st_mode & 0o777 == 0o644
+        assert (marker.parent.stat().st_mode & 0o777) == 0o755
+        discover.assert_not_called()
+        assert "Retired myshow: http://localhost:8080/myshow.xml answers 410 Gone" in [
+            r.message for r in caplog.records
+        ]
+
+    def test_retirement_keeps_unmarked_feed(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
+        feed = tmp_path / "myshow.xml"
+        feed.write_text("operator feed", encoding="utf-8")
+        assert PodcastProcessor().process_podcast("myshow", self._config(tmp_path)) is True
+        assert feed.read_text(encoding="utf-8") == "operator feed"
+        assert (tmp_path / ".retired" / "myshow").exists()
+
+    @pytest.mark.parametrize("disabled", ["dry_run", "publish_xml"])
+    def test_retirement_does_not_change_files_when_writes_disabled(self, tmp_path, monkeypatch, caplog, disabled):
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
+        monkeypatch.setattr("podcastify.config.Config.PUBLISH_XML", disabled != "publish_xml")
+        feed = tmp_path / "myshow.xml"
+        feed.write_text("<generator>podcastify</generator>", encoding="utf-8")
+        proc = PodcastProcessor(dry_run=disabled == "dry_run")
+
+        assert proc.process_podcast("myshow", self._config(tmp_path)) is True
+
+        assert feed.exists()
+        assert not (tmp_path / ".retired").exists()
+        assert any("Would retire myshow" in r.message for r in caplog.records)
+
+    @pytest.mark.parametrize("retired", [False, None])
+    def test_active_config_removes_retirement_marker_before_processing(self, tmp_path, monkeypatch, caplog, retired):
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
+        monkeypatch.setattr("podcastify.config.Config.PUBLISH_XML", True)
+        marker = tmp_path / ".retired" / "myshow"
+        marker.parent.mkdir()
+        marker.touch()
+        pub_dir = tmp_path / "myshow"
+        pub_dir.mkdir()
+        (pub_dir / "ep.mp3").write_bytes(b"audio")
+        cfg = self._config(tmp_path, retired=retired)
+
+        assert PodcastProcessor().process_podcast("myshow", cfg) is True
+
+        assert not marker.exists()
+        assert (tmp_path / "myshow.xml").exists()
+        assert any("Feed back for myshow" in r.message for r in caplog.records)
+
+    def test_disabled_active_config_keeps_marker_and_logs_restore(self, tmp_path, monkeypatch, caplog):
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
+        monkeypatch.setattr("podcastify.config.Config.PUBLISH_XML", False)
+        marker = tmp_path / ".retired" / "myshow"
+        marker.parent.mkdir()
+        marker.touch()
+
+        assert PodcastProcessor().process_podcast("myshow", self._config(tmp_path, retired=False)) is False
+
+        assert marker.exists()
+        assert any("Would restore myshow" in r.message for r in caplog.records)
+
+
 @pytest.mark.usefixtures("fixed_duration")
 class TestMissingEpisodeFiles:
     def _write_config(self, tmp_path, episodes):
@@ -338,6 +421,38 @@ class TestProcessAllPodcasts:
         failed = proc.process_all_podcasts()
         assert failed == 1
         assert any("1/2 successful" in record.message for record in caplog.records)
+
+    def test_warns_once_for_generated_orphan_only(self, tmp_path, monkeypatch, caplog):
+        podcasts = tmp_path / "podcasts"
+        public = tmp_path / "public"
+        podcasts.mkdir()
+        public.mkdir()
+        monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", podcasts)
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", public)
+        monkeypatch.setattr("podcastify.config.Config.PUBLISH_XML", True)
+        cfg = podcasts / "live-podcast.yaml"
+        cfg.write_text(yaml.safe_dump({"title": "Live", "description": "D"}), encoding="utf-8")
+        (public / "old.xml").write_text("<generator>podcastify</generator>", encoding="utf-8")
+        (public / "foreign.xml").write_text("<generator>someone else</generator>", encoding="utf-8")
+
+        PodcastProcessor().process_all_podcasts()
+
+        warnings = [r.message for r in caplog.records if r.levelname == "WARNING"]
+        assert warnings.count(f"Feed old.xml has no config in {podcasts}; it is still served unchanged") == 1
+        assert not any("foreign.xml" in warning for warning in warnings)
+
+    def test_skips_orphan_check_when_no_configs_discovered(self, tmp_path, monkeypatch, caplog):
+        podcasts = tmp_path / "podcasts"
+        public = tmp_path / "public"
+        podcasts.mkdir()
+        public.mkdir()
+        monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", podcasts)
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", public)
+        (public / "old.xml").write_text("<generator>podcastify</generator>", encoding="utf-8")
+
+        assert PodcastProcessor().process_all_podcasts() == 0
+
+        assert not any("old.xml" in r.message for r in caplog.records)
 
 
 def _setup_show(tmp_path, monkeypatch):

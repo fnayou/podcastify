@@ -77,6 +77,11 @@ code="$(status "http://127.0.0.1:${PORT}/")"
 
 # Same mounts, so the feed from the first run is already there and this start is quick.
 docker rm -f "$NAME" >/dev/null
+cat > "$WORK/podcasts/retired-podcast.yaml" <<'EOF'
+title: "Retired"
+description: "Retired smoke test feed"
+retired: true
+EOF
 docker run -d --name "$INDEX_NAME" \
   -p "127.0.0.1:${PORT}:8080" \
   -e PUBLIC_BASE_URL="http://localhost:${PORT}" \
@@ -86,6 +91,8 @@ docker run -d --name "$INDEX_NAME" \
   "$IMAGE" >/dev/null
 
 fetch -o /dev/null "http://127.0.0.1:${PORT}/healthz" || fail "/healthz did not return 200 with PUBLISH_INDEX=true"
+code="$(status "http://127.0.0.1:${PORT}/retired.xml")"
+[ "$code" = "410" ] || fail "/retired.xml answered ${code}, expected 410"
 fetch "http://127.0.0.1:${PORT}/" > "$WORK/index.html" || fail "/ not served with PUBLISH_INDEX=true"
 grep -q "http://localhost:${PORT}/smoke.xml" "$WORK/index.html" || fail "/ does not link the smoke feed"
 

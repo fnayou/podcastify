@@ -32,6 +32,19 @@ subscribers; set `guid:` on the episode to keep the old one.
 Measured durations are cached in `/app/.cache/.podcastify-cache.json`, keyed by path and modification time. Keep that
 folder on a volume so a restart does not read every file again.
 
+## Removing, renaming or ending a podcast
+
+When a discovered config set leaves a podcastify-generated feed without a matching config, the generator warns and
+leaves the feed online unchanged. A missing config may mean its mount failed. Mark a finished show with `complete: true`
+to tell podcast apps that it has ended while keeping its feed available.
+
+To rename a show without losing subscriber history, keep the old config with `new_feed_url` pointing to the new feed.
+Set every episode's `guid` explicitly to its old value: the default is the SHA-1 of `<podcast>/<filename>`, so changing
+the podcast name changes every default GUID.
+
+Set `retired: true` to withdraw a show. Podcastify removes its generated feed and writes a marker that makes nginx
+answer `410 Gone`; the change is reversible by removing `retired` and restoring the feed config and media.
+
 ## The image
 
 One container runs nginx in the foreground under `tini`. nginx serves `/app/public` (feeds, media and the optional

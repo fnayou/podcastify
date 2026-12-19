@@ -51,6 +51,12 @@ class TestSmokeScript:
         assert "-e PUBLISH_INDEX=true" in text
         assert '/smoke.xml" "$WORK/index.html"' in text
 
+    def test_checks_retired_feed_returns_410(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        assert "retired: true" in text
+        assert 'status "http://127.0.0.1:${PORT}/retired.xml"' in text
+        assert '"$code" = "410"' in text
+
     def test_takes_image_from_argument(self):
         text = SCRIPT.read_text(encoding="utf-8")
         assert "podcastify-podcastify" not in text
