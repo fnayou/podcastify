@@ -101,7 +101,7 @@ categories:
 
 ## Episodes
 
-If you omit the `episodes:` list, Podcastify auto-discovers all `.mp3`, `.m4a`, `.mp4`, `.ogg` and `.opus` files in `public/<name>/`, matched case-insensitively (`EP01.MP3` is found), sorted by modification time (newest first).
+If you omit the `episodes:` list, Podcastify auto-discovers all non-hidden regular `.mp3`, `.m4a`, `.mp4`, `.ogg` and `.opus` files in `public/<name>/`, matched case-insensitively (`EP01.MP3` is found), sorted by modification time (newest first); explicit entries must name a regular, non-hidden file.
 
 A non-empty `episodes:` list turns auto-discovery off: only the listed files are published, and other files in `public/<name>/` are ignored until you add them to the list. An empty list (`episodes: []`) keeps discovery on.
 

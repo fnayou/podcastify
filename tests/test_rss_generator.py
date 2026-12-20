@@ -21,7 +21,7 @@ def _channel(**fields):
 
 
 def _episode(path, **fields):
-    return Episode(EpisodeModel.model_validate({"file": path.name, **fields}), path, PUBLISHED)
+    return Episode(EpisodeModel.model_validate({"file": path.name, **fields}), path, PUBLISHED, path.stat().st_size)
 
 
 def _xml(channel, episodes=(), podcast="myshow"):
@@ -233,9 +233,12 @@ class TestGenerateFeedXml:
         item = _feed(_channel(), [_episode(mp3, episode_type="special")]).find("item")
         assert item.find(f"{IT}episodeType") is None
 
-    def test_missing_file_has_zero_length_and_no_duration(self, pub_dir):
-        item = _feed(_channel(), [_episode(pub_dir / "gone.mp3")]).find("item")
-        assert item.find("enclosure").get("length") == "0"
+    def test_length_uses_episode_size_without_stat(self, pub_dir, mocker):
+        gone = pub_dir / "gone.mp3"
+        episode = Episode(EpisodeModel.model_validate({"file": gone.name}), gone, PUBLISHED, 123)
+        mocker.patch.object(type(gone), "stat", side_effect=AssertionError("stat called"))
+        item = _feed(_channel(), [episode]).find("item")
+        assert item.find("enclosure").get("length") == "123"
         assert item.find(f"{IT}duration") is None
 
     def test_episode_image(self, mp3):

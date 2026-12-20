@@ -145,11 +145,6 @@ class RSSGenerator:
         duration = model.duration_hms or MediaProcessor.format_itunes_duration(
             MediaProcessor.get_duration_seconds(path)
         )
-        try:
-            length = path.stat().st_size
-        except OSError:
-            length = 0
-
         item = add(parent, "item")
         add(
             item,
@@ -165,7 +160,7 @@ class RSSGenerator:
             "enclosure",
             attrib={
                 "url": EpisodeManager.media_url(podcast_name, path.name),
-                "length": str(length),
+                "length": str(episode.size),
                 "type": EpisodeManager.media_type(path),
             },
         )
