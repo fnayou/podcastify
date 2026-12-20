@@ -52,6 +52,7 @@ not covered there. Read both before proposing changes to `podcastify/`.
   read again once (ADR 0006). On first load, a cache found at
   `<PUBLIC_ROOT>/.podcastify-cache.json` is copied to `CACHE_ROOT` and removed
   when no new cache exists yet. Failures (`None`) are persisted too.
+- **Run serialization**: one generator run at a time holds an exclusive advisory lock at `<CACHE_ROOT>/.podcastify.lock` from discovery through index sync. Cache saves merge valid on-disk entries with the current process entries, which win for matching keys, then write through a unique temporary file and atomic replace.
 - **Duration guard**: `MediaProcessor.get_duration_seconds` returns `None` for a
   `tinytag` exception, a missing duration, a non-finite or non-positive value,
   and a value under 1 s on a file of at least 100 KB (a random file can parse as

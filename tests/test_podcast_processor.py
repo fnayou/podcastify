@@ -2,6 +2,8 @@
 """Tests for PodcastProcessor class."""
 
 import os
+import fcntl
+import threading
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -10,6 +12,56 @@ import pytest
 import yaml
 
 from podcastify.cli import PodcastProcessor
+
+
+class TestGeneratorRunLock:
+    def test_held_lock_blocks_run_until_released(self, tmp_path, monkeypatch, caplog):
+        cache_root = tmp_path / "cache"
+        public_root = tmp_path / "public"
+        monkeypatch.setattr("podcastify.config.Config.CACHE_ROOT", cache_root)
+        monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", tmp_path / "podcasts")
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", public_root)
+        cache_root.mkdir()
+        lock_path = cache_root / ".podcastify.lock"
+        with lock_path.open("w") as held:
+            fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+            finished = threading.Event()
+            results = []
+
+            def run():
+                results.append(PodcastProcessor().process_all_podcasts())
+                finished.set()
+
+            worker = threading.Thread(target=run)
+            worker.start()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and not any(
+                record.message == "Waiting for another generator run to finish" for record in caplog.records
+            ):
+                time.sleep(0.01)
+            assert any(record.message == "Waiting for another generator run to finish" for record in caplog.records)
+            assert not finished.wait(0.05)
+            assert not public_root.exists()
+            fcntl.flock(held.fileno(), fcntl.LOCK_UN)
+            worker.join(timeout=2)
+
+        assert not worker.is_alive()
+        assert results == [0]
+
+    def test_lock_open_failure_warns_and_run_completes(self, tmp_path, monkeypatch, mocker, caplog):
+        monkeypatch.setattr("podcastify.config.Config.CACHE_ROOT", tmp_path / "cache")
+        monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", tmp_path / "podcasts")
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path / "public")
+        (tmp_path / "podcasts").mkdir()
+        mocker.patch("podcastify.cli.os.open", side_effect=OSError("read-only mount"))
+
+        assert PodcastProcessor().process_all_podcasts() == 0
+
+        warnings = [record.message for record in caplog.records if record.levelname == "WARNING"]
+        assert warnings == [
+            f"Could not acquire generator run lock at {tmp_path / 'cache' / '.podcastify.lock'}: "
+            "read-only mount; continuing without lock"
+        ]
 
 
 class TestProcessPodcast:
