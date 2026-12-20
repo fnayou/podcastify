@@ -25,7 +25,7 @@ class CalVerTag:
 
     @classmethod
     def parse(cls, name: str) -> Optional["CalVerTag"]:
-        match = TAG_PATTERN.match(name)
+        match = TAG_PATTERN.fullmatch(name)
         if not match:
             return None
         year, month, patch, label, number = match.groups()
@@ -170,6 +170,13 @@ class ReleaseHelper:
         if preview.returncode != 0:
             self.out(f"Refusing: the release notes preview failed: {preview.stderr.strip()}")
             return 1
+        if not preview.stdout.strip():
+            hint = "Check that the range holds feat, fix, perf, build or revert commits, or breaking changes."
+            self.out(f"{'Would refuse' if self.dry_run else 'Refusing'}: the release notes preview is empty: {hint}")
+            if not self.dry_run:
+                return 1
+            self.out("Dry run: no tag created.")
+            return 0
         self.out(preview.stdout.rstrip())
         if self.dry_run:
             self.out("Dry run: no tag created.")
