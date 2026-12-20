@@ -20,6 +20,16 @@ def rfc2822_date(dt: datetime) -> str:
 
 
 _NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_ILLEGAL_XML_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+EPISODE_TYPES = ("full", "trailer", "bonus")
+
+
+def strip_illegal_xml_chars(value: str) -> str:
+    return _ILLEGAL_XML_CHARS.sub("", value)
+
+
+def normalize_xml_text(value: str) -> str:
+    return strip_illegal_xml_chars(value).strip()
 
 
 def _is_valid_name(name: str) -> bool:
@@ -53,12 +63,14 @@ class EpisodeModel(BaseModel):
     )
     season: Optional[int] = Field(None, description="Season number")
     episode: Optional[int] = Field(None, description="Episode number within the season")
-    episode_type: Optional[str] = Field(None, description="`full`, `trailer` or `bonus`")
+    episode_type: Optional[str] = Field(
+        None, description="`full`, `trailer` or `bonus`; any other value rejects the config"
+    )
     guid: Optional[str] = Field(
         None,
         description=(
-            "Unique identifier; defaults to the SHA-1 of `<podcast>/<filename>`; "
-            "must be unique within the podcast, a duplicate rejects the whole config"
+            "Unique identifier; defaults to the SHA-1 of `<podcast>/<filename>`; GUIDs in the feed must be "
+            "non-empty and unique after removing illegal XML characters and trimming surrounding whitespace"
         ),
     )
     duration_hms: Optional[str] = Field(
@@ -71,6 +83,13 @@ class EpisodeModel(BaseModel):
     def validate_file(cls, v: str) -> str:
         if Path(v).name in ("", ".", ".."):
             raise ValueError(f"file must name a media file, got '{v}'")
+        return v
+
+    @field_validator("episode_type")
+    @classmethod
+    def validate_episode_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in EPISODE_TYPES:
+            raise ValueError(f"episode_type must be one of: {', '.join(EPISODE_TYPES)}")
         return v
 
     @field_validator("pub_date", mode="before")
@@ -118,7 +137,9 @@ class PodcastChannelModel(BaseModel):
     author_email: Optional[str] = Field(None, alias="author-email", description="Contact email for the podcast owner")
     subtitle: Optional[str] = Field(None, description="Brief subtitle shown in podcast apps")
     summary: Optional[str] = Field(None, description="Longer summary; falls back to `description` when omitted")
-    description: str = Field(description="Short description of the podcast")
+    description: str = Field(
+        description="Short description of the podcast; must contain text after XML sanitization and whitespace trimming"
+    )
     language: str = Field("en", description="Language code, for example `en` or `fr`")
     explicit: Optional[bool] = Field(False, description="Whether the content is explicit")
     image: Optional[str] = Field(None, description="Cover image filename in `public/<name>/`, or a full URL")
@@ -149,17 +170,19 @@ class PodcastChannelModel(BaseModel):
     @model_validator(mode="after")
     def reject_duplicate_episodes(self) -> "PodcastChannelModel":
         files: Dict[str, int] = {}
-        guids: Dict[str, int] = {}
         for index, ep in enumerate(self.episodes or [], start=1):
             fname = Path(ep.file).name
             if fname in files:
                 raise ValueError(f"duplicate episode file '{fname}' (episodes {files[fname]} and {index})")
             files[fname] = index
-            if ep.guid:
-                if ep.guid in guids:
-                    raise ValueError(f"duplicate episode guid '{ep.guid}' (episodes {guids[ep.guid]} and {index})")
-                guids[ep.guid] = index
         return self
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, v: str) -> str:
+        if not normalize_xml_text(v):
+            raise ValueError("description must contain text after XML sanitization")
+        return v
 
     @field_validator("language", mode="before")
     @classmethod

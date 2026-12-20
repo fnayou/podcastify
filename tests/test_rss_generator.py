@@ -50,7 +50,7 @@ def mp3(pub_dir):
 
 class TestStripIllegalXmlChars:
     def test_removes_illegal_xml_chars(self):
-        assert RSSGenerator.strip_illegal_xml_chars("a\x00b\x08c\x0bd\x0ce\x1ff￾g￿h\ti\nj") == "abcdefgh\ti\nj"
+        assert RSSGenerator.strip_illegal_xml_chars("a\x00b\x08c\x0bd\x0ce\x1ff￾g￿h\ti\nj\ud800") == "abcdefgh\ti\nj"
 
 
 class TestItunesCategories:
@@ -136,15 +136,14 @@ class TestGenerateFeedXml:
         assert channel.findtext(f"{IT}new-feed-url") == "https://new.example.com/feed.xml"
 
     def test_channel_defaults(self, pub_dir):
-        channel = _feed(_channel(title="", description=" ", language=None, explicit=None))
+        channel = _feed(_channel(title="", language=None, explicit=None))
         assert channel.findtext("title") == "myshow"
         assert channel.findtext("link") == "http://localhost:8080"
-        assert channel.find("description") is None
+        assert channel.findtext("description") == "D"
         assert channel.findtext("language") == "en"
         assert channel.findtext(f"{IT}explicit") == "false"
         tags = (
             "author",
-            "summary",
             "subtitle",
             "owner",
             "image",
@@ -166,7 +165,7 @@ class TestGenerateFeedXml:
         assert link.get("href") == "http://localhost:8080/my%20show.xml"
 
     def test_no_empty_elements(self, mp3):
-        root = ET.fromstring(_xml(_channel(description=" "), [_episode(mp3)]).encode("utf-8"))
+        root = ET.fromstring(_xml(_channel(subtitle=" "), [_episode(mp3, description=" ")]).encode("utf-8"))
         empty = [e.tag for e in root.iter() if not e.attrib and not len(e) and not (e.text or "").strip()]
         assert empty == []
 
@@ -229,9 +228,14 @@ class TestGenerateFeedXml:
         assert item.findtext(f"{IT}author") == "Guest"
         assert item.findtext(f"{IT}duration") == "1:00"
 
-    def test_unknown_episode_type_is_dropped(self, mp3):
-        item = _feed(_channel(), [_episode(mp3, episode_type="special")]).find("item")
-        assert item.find(f"{IT}episodeType") is None
+    @pytest.mark.parametrize("value", ["full", "trailer", "bonus"])
+    def test_supported_episode_type_is_rendered(self, mp3, value):
+        item = _feed(_channel(), [_episode(mp3, episode_type=value)]).find("item")
+        assert item.findtext(f"{IT}episodeType") == value
+
+    def test_guid_keeps_surrounding_whitespace(self, mp3):
+        item = _feed(_channel(), [_episode(mp3, guid="  custom\x00-guid  ")]).find("item")
+        assert item.findtext("guid") == "  custom-guid  "
 
     def test_length_uses_episode_size_without_stat(self, pub_dir, mocker):
         gone = pub_dir / "gone.mp3"

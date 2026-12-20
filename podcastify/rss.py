@@ -1,6 +1,5 @@
 import hashlib
 import logging
-import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
@@ -12,28 +11,29 @@ from podcastify.parser import (
     Episode,
     EpisodeManager,
     PodcastChannelModel,
+    normalize_xml_text,
     rfc2822_date,
+    strip_illegal_xml_chars,
 )
 
 logger = logging.getLogger(__name__)
-
-_ILLEGAL_XML_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
 ITUNES_NS = "http://www.itunes.com/dtds/podcast-1.0.dtd"
 IT = f"{{{ITUNES_NS}}}"
 ATOM_NS = "http://www.w3.org/2005/Atom"
 ATOM = f"{{{ATOM_NS}}}"
 CONTENT_NS = "http://purl.org/rss/1.0/modules/content/"
-EPISODE_TYPES = ("full", "trailer", "bonus")
-
 ET.register_namespace("itunes", ITUNES_NS)
 ET.register_namespace("atom", ATOM_NS)
 
 
+def emitted_guid(podcast_name: str, episode: Episode) -> str:
+    guid = episode.model.guid or hashlib.sha1(f"{podcast_name}/{episode.path.name}".encode("utf-8")).hexdigest()
+    return strip_illegal_xml_chars(guid)
+
+
 class RSSGenerator:
-    @staticmethod
-    def strip_illegal_xml_chars(value: str) -> str:
-        return _ILLEGAL_XML_CHARS.sub("", value)
+    strip_illegal_xml_chars = staticmethod(strip_illegal_xml_chars)
 
     @classmethod
     def _add(
@@ -52,9 +52,8 @@ class RSSGenerator:
 
     @classmethod
     def _add_optional(cls, parent: ET.Element, tag: str, text: Optional[str]) -> None:
-        cleaned = cls.strip_illegal_xml_chars(text) if text else ""
-        if cleaned.strip():
-            cls._add(parent, tag, cleaned)
+        if text and normalize_xml_text(text):
+            cls._add(parent, tag, text)
 
     @staticmethod
     def _explicit(value: bool) -> str:
@@ -101,7 +100,7 @@ class RSSGenerator:
                 "type": "application/rss+xml",
             },
         )
-        self._add_optional(element, "description", channel.description)
+        add(element, "description", channel.description)
         add(element, "language", channel.language)
         add(element, "generator", "podcastify")
         add(element, "lastBuildDate", rfc2822_date(datetime.now(timezone.utc)))
@@ -146,12 +145,7 @@ class RSSGenerator:
             MediaProcessor.get_duration_seconds(path)
         )
         item = add(parent, "item")
-        add(
-            item,
-            "guid",
-            model.guid or hashlib.sha1(f"{podcast_name}/{path.name}".encode("utf-8")).hexdigest(),
-            {"isPermaLink": "false"},
-        )
+        add(item, "guid", emitted_guid(podcast_name, episode), {"isPermaLink": "false"})
         add(item, "title", model.title or path.stem)
         self._add_optional(item, "description", description)
         add(item, "pubDate", rfc2822_date(episode.published))
@@ -178,5 +172,5 @@ class RSSGenerator:
             add(item, f"{IT}season", str(model.season))
         if model.episode is not None:
             add(item, f"{IT}episode", str(model.episode))
-        if model.episode_type in EPISODE_TYPES:
+        if model.episode_type is not None:
             add(item, f"{IT}episodeType", model.episode_type)

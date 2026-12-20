@@ -12,6 +12,7 @@ from datetime import datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
+from urllib.parse import urlsplit
 
 from podcastify.config import Config
 from podcastify.index import IndexEntry, IndexPage
@@ -21,11 +22,28 @@ from podcastify.parser import (
     ConfigurationManager,
     Episode,
     EpisodeManager,
+    normalize_xml_text,
     validate_podcast_config,
 )
-from podcastify.rss import RSSGenerator
+from podcastify.rss import RSSGenerator, emitted_guid
 
 logger = logging.getLogger(__name__)
+
+
+def _base_url_error(base_url: str) -> Optional[str]:
+    try:
+        parts = urlsplit(base_url)
+    except ValueError:
+        return "must have a valid host"
+    if parts.scheme not in ("http", "https"):
+        return "scheme must be http or https"
+    if not parts.hostname or any(char.isspace() for char in parts.hostname):
+        return "must have a valid host"
+    if "?" in base_url.partition("#")[0]:
+        return "must not contain a query"
+    if "#" in base_url:
+        return "must not contain a fragment"
+    return None
 
 
 class PodcastProcessor:
@@ -113,11 +131,9 @@ class PodcastProcessor:
     def process_podcast(self, podcast_name: str, config_path: Path) -> bool:
         try:
             logger.debug(f"Processing podcast: {podcast_name}")
-            if not Config.BASE_URL.startswith(("http://", "https://")):
-                logger.error(
-                    f"Invalid PUBLIC_BASE_URL '{Config.BASE_URL}' for {podcast_name}: "
-                    "must start with http:// or https://"
-                )
+            base_url = Config.BASE_URL
+            if base_url_error := _base_url_error(base_url):
+                logger.error(f"Invalid PUBLIC_BASE_URL '{base_url}' for {podcast_name}: {base_url_error}")
                 return False
             cfg = self.config_manager.load_yaml(config_path)
             if not cfg:
@@ -173,6 +189,21 @@ class PodcastProcessor:
             if not episodes:
                 logger.warning(f"No episodes found for {podcast_name} in {pub_dir}")
                 return False
+
+            guid_files: dict[str, str] = {}
+            for episode in episodes:
+                guid = normalize_xml_text(emitted_guid(podcast_name, episode))
+                filename = episode.path.name
+                if not guid:
+                    logger.error(f"Config validation failed for {podcast_name}: empty episode guid for {filename!r}")
+                    return False
+                if guid in guid_files:
+                    logger.error(
+                        f"Config validation failed for {podcast_name}: duplicate episode guid {guid!r} "
+                        f"for {guid_files[guid]!r} and {filename!r}"
+                    )
+                    return False
+                guid_files[guid] = filename
 
             MediaProcessor.warm_durations([episode.path for episode in episodes])
 
