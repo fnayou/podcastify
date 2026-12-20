@@ -438,3 +438,19 @@ class TestWorkflowAgreement:
         for name in candidates:
             if CalVerTag.parse(name):
                 assert pattern.match(name), name
+
+
+class TestWorkflowRequiresMain:
+    def _validate_tag_job(self):
+        text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        return text, text.split("\n  validate-tag:\n", 1)[1].split("\n  notes-check:\n", 1)[0]
+
+    def test_validate_tag_refuses_a_commit_outside_main(self):
+        _, job = self._validate_tag_job()
+        assert "git fetch --no-tags origin main" in job
+        assert "git merge-base --is-ancestor HEAD FETCH_HEAD" in job
+        assert "exit 1" in job.split("git merge-base --is-ancestor", 1)[1]
+
+    def test_every_publishing_job_waits_for_validate_tag(self):
+        text, _ = self._validate_tag_job()
+        assert "  notes-check:\n    needs: [validate-tag]\n" in text

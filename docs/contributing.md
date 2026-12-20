@@ -202,7 +202,7 @@ The task runs a pinned git-cliff image in a throwaway container with the reposit
 3. The helper fetches `main` and the tags, refuses unless the checks above hold and the latest `CI` run for `HEAD` is green (the CI check is skipped, with a note, when `gh` is not installed), and prints the proposed tag and the release notes preview from `task release:changelog`. Review the notes.
 4. Answer `y` to create the annotated tag `Release <tag>` locally. Any other answer creates nothing.
 5. The helper never pushes. Run the `git push origin <tag>` command it prints.
-6. Watch the `Release` workflow: `validate-tag`, `notes-check`, `test`, `docker`, `release`.
+6. Watch the `Release` workflow: `validate-tag` (the tag name, and the tagged commit is on `main`), `notes-check`, `test`, `docker`, `release`.
 7. Check the Docker Hub tags (`YYYY.M.PATCH` and, for a stable release, `latest`), the Docker Hub overview and the GitHub Release page (notes, the three `docker` lines, prerelease flag for a candidate).
 
 The next tag is `vYYYY.M.PATCH` for the current UTC month, where `PATCH` is the highest stable `PATCH` already tagged in that month plus one, or `0`. The `PATCH` is compared as a number, so `9` is followed by `10`. Tags that are not CalVer-shaped (`v1.x`, `1.0.1`) are ignored. A release candidate tag (`-rc.N`) never counts as the holder of a `PATCH`: with `v2026.10.0-rc.1` and no stable tag, the next stable tag is `v2026.10.0`, not `v2026.10.1`. `PRERELEASE=rc` proposes the next candidate of the next stable tag, numbered from `rc.1`.
