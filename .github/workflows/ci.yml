@@ -38,6 +38,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       docker: ${{ steps.filter.outputs.docker }}
+      image: ${{ steps.filter.outputs.image }}
     steps:
       - name: Checkout
         if: github.event_name == 'pull_request'
@@ -45,13 +46,17 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Detect docs-only changes
+      - name: Detect docs-only and image changes
         id: filter
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           docker=true
+          image=false
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            image=true
+          fi
           if [ "$EVENT_NAME" = pull_request ]; then
             docker=false
             while IFS= read -r f; do
@@ -59,11 +64,16 @@ jobs:
                 docs/*|website/*|mkdocs.yml|requirements-docs.txt|*.md|.github/ISSUE_TEMPLATE/*) ;;
                 *) docker=true ;;
               esac
+              # Only these files change which OS packages and Python libraries the image holds.
+              case "$f" in
+                docker/podcastify/Dockerfile|requirements.txt|.dockerignore|.trivyignore|.github/workflows/ci.yml) image=true ;;
+              esac
             done <<< "$(git diff --name-only HEAD^1 HEAD)"
           fi
           echo "docker=${docker}" >> "$GITHUB_OUTPUT"
+          echo "image=${image}" >> "$GITHUB_OUTPUT"
 
-  docker:
+  image:
     needs: [changes]
     if: ${{ !cancelled() && needs.changes.outputs.docker != 'false' }}
     runs-on: ubuntu-latest
@@ -117,6 +127,7 @@ jobs:
         run: tasks/smoke.sh local/podcastify:${{ github.sha }}
 
       - name: Trivy scan (non-blocking)
+        if: needs.changes.outputs.image != 'true'
         id: trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -143,3 +154,97 @@ jobs:
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: "trivy-results.sarif"
+
+  scan:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.image == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up QEMU
+        if: matrix.arch == 'arm64'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The release builds without a cache. A cached `apk upgrade` layer would scan
+      # packages that a fresh build no longer installs.
+      - name: Build without cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/podcastify/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          no-cache: true
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+
+      - name: Trivy scan (blocking on CRITICAL and HIGH)
+        id: trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/image.tar
+          format: "json"
+          output: "trivy-results.json"
+          vuln-type: "os,library"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+          hide-progress: true
+
+      - name: Trivy report (table and SARIF from the same scan)
+        if: ${{ !cancelled() && hashFiles('trivy-results.json') != '' }}
+        shell: bash
+        run: |
+          trivy convert --format table --output trivy-results.txt trivy-results.json
+          cat trivy-results.txt
+          { echo '```'; cat trivy-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          trivy convert --format sarif --output trivy-results.sarif trivy-results.json
+
+      - name: Upload SARIF (Trivy)
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: "trivy-results.sarif"
+          category: trivy-ci-${{ matrix.arch }}
+
+  # Branch protection requires a check named `docker`; this job keeps that name for
+  # the build and the scan together.
+  docker:
+    needs: [changes, image, scan]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the image build and the scan to pass
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCKER_CHANGED: ${{ needs.changes.outputs.docker }}
+          IMAGE_CHANGED: ${{ needs.changes.outputs.image }}
+          IMAGE: ${{ needs.image.result }}
+          SCAN: ${{ needs.scan.result }}
+        run: |
+          echo "changes=${CHANGES} image=${IMAGE} scan=${SCAN}"
+          test "$CHANGES" = success
+          case "$IMAGE" in
+            success) ;;
+            skipped) test "$DOCKER_CHANGED" = false ;;
+            *) exit 1 ;;
+          esac
+          case "$SCAN" in
+            success) ;;
+            skipped) test "$IMAGE_CHANGED" != true ;;
+            *) exit 1 ;;
+          esac

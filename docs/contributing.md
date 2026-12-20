@@ -170,7 +170,7 @@ The `commit-msg` hook checks this locally (`task dev:hooks`). The `commits` CI c
 
 ## Pull Requests
 
-`main` is protected: no direct pushes, no force-push, linear history. A PR needs the `test`, `docker` and `commits` checks green, and merges by rebase only.
+`main` is protected: no direct pushes, no force-push, linear history. A PR needs the `test`, `docker` and `commits` checks green, and merges by rebase only. When a PR changes the image inputs, the `docker` check also needs a clean Trivy scan of both architectures (see [Runtime: Security](runtime.md#security)).
 
 1. Create a branch from `main`: `git checkout -b feat/my-feature`
 2. Make your changes
