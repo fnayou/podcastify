@@ -12,9 +12,11 @@ RUN apk upgrade --no-cache && apk add --no-cache \
 
 WORKDIR /app
 
-# Python deps
+# Python deps. pip is removed afterwards: nothing runs it in the container, and it vendors
+# its own setuptools, which image scanners report.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall --yes pip
 
 # App + configs
 COPY app.py /app/
