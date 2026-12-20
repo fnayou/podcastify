@@ -38,6 +38,14 @@ class TestEpisodeFile:
         assert model.episodes[0].file == name
 
 
+class TestEpisodeType:
+    @pytest.mark.parametrize("value", ["special", "FULL", ""])
+    def test_rejects_unknown_episode_type(self, value):
+        model, err = _validate_episodes([{"file": "a.mp3", "episode_type": value}])
+        assert model is None
+        assert "episode_type must be one of: full, trailer, bonus" in err
+
+
 class TestDuplicateEpisodes:
     def test_duplicate_file_names_both_entries(self):
         model, err = _validate_episodes([{"file": "a.mp3"}, {"file": "b.mp3"}, {"file": "a.mp3"}])
@@ -49,14 +57,6 @@ class TestDuplicateEpisodes:
         model, err = _validate_episodes([{"file": "x/a.mp3"}, {"file": "y/a.mp3"}])
         assert model is None
         assert "duplicate episode file 'a.mp3'" in err
-
-    def test_duplicate_guid_names_both_entries(self):
-        model, err = _validate_episodes(
-            [{"file": "a.mp3", "guid": "g"}, {"file": "b.mp3"}, {"file": "c.mp3", "guid": "g"}]
-        )
-        assert model is None
-        assert "duplicate episode guid 'g'" in err
-        assert "episodes 1 and 3" in err
 
     def test_distinct_entries_pass(self):
         model, err = _validate_episodes(

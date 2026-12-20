@@ -4,6 +4,10 @@
 
 Podcastify reads one YAML file per podcast from `./podcasts/`. The filename must end with `-podcast.yaml` or `-podcast.yml` (e.g., `myshow-podcast.yaml`). The name before the suffix becomes the podcast identifier used in URLs and feed filenames.
 
+`PUBLIC_BASE_URL` requires `http` or `https` and a host. It can include a port and a path, as in `https://example.com:8443/podcasts`. A query or fragment causes generation to fail.
+
+When validation fails, Podcastify logs the podcast name and the reason and keeps any previously published feed.
+
 ## Minimal Example
 
 ```yaml
@@ -36,7 +40,7 @@ The tables below are generated from the models in `podcastify/parser.py`; do not
 | `author-email` | string | No | - | Contact email for the podcast owner |
 | `subtitle` | string | No | - | Brief subtitle shown in podcast apps |
 | `summary` | string | No | - | Longer summary; falls back to `description` when omitted |
-| `description` | string | Yes | - | Short description of the podcast |
+| `description` | string | Yes | - | Short description of the podcast; must contain text after XML sanitization and whitespace trimming |
 | `language` | string | No | `en` | Language code, for example `en` or `fr` |
 | `explicit` | boolean | No | `false` | Whether the content is explicit |
 | `image` | string | No | - | Cover image filename in `public/<name>/`, or a full URL |
@@ -65,8 +69,8 @@ The tables below are generated from the models in `podcastify/parser.py`; do not
 | `author-name` | string | No | - | Overrides the channel author for this episode |
 | `season` | integer | No | - | Season number |
 | `episode` | integer | No | - | Episode number within the season |
-| `episode_type` | string | No | - | `full`, `trailer` or `bonus` |
-| `guid` | string | No | - | Unique identifier; defaults to the SHA-1 of `<podcast>/<filename>`; must be unique within the podcast, a duplicate rejects the whole config |
+| `episode_type` | string | No | - | `full`, `trailer` or `bonus`; any other value rejects the config |
+| `guid` | string | No | - | Unique identifier; defaults to the SHA-1 of `<podcast>/<filename>`; GUIDs in the feed must be non-empty and unique after removing illegal XML characters and trimming surrounding whitespace |
 | `duration_hms` | string | No | - | Pre-set duration as `H:MM:SS` or `M:SS`; read from the media file with `tinytag` when omitted |
 
 <!-- END GENERATED -->
@@ -104,6 +108,8 @@ categories:
 If you omit the `episodes:` list, Podcastify auto-discovers all non-hidden regular `.mp3`, `.m4a`, `.mp4`, `.ogg` and `.opus` files in `public/<name>/`, matched case-insensitively (`EP01.MP3` is found), sorted by modification time (newest first); explicit entries must name a regular, non-hidden file.
 
 A non-empty `episodes:` list turns auto-discovery off: only the listed files are published, and other files in `public/<name>/` are ignored until you add them to the list. An empty list (`episodes: []`) keeps discovery on.
+
+Each episode published in the feed needs a distinct GUID. An explicit GUID can conflict with another episode's generated GUID. Podcastify checks for conflicts after removing characters that XML forbids and ignoring surrounding whitespace.
 
 Each enclosure carries the MIME type of its extension: `audio/mpeg` (`.mp3`), `audio/x-m4a` (`.m4a`), `video/mp4` (`.mp4`), `audio/ogg` (`.ogg`) and `audio/opus` (`.opus`). Any other extension named in `episodes:` is published as `audio/mpeg`.
 

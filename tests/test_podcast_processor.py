@@ -7,6 +7,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from hashlib import sha1
 
 import pytest
 import yaml
@@ -136,35 +137,76 @@ class TestProcessPodcast:
         assert len(errors) == 1
         assert errors[0].startswith("Config validation failed for bad:")
 
-    def test_bad_base_url_scheme(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", tmp_path)
-        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
-        monkeypatch.setenv("PUBLIC_BASE_URL", "ftp://example.com")
-        cfg = tmp_path / "myshow-podcast.yaml"
-        cfg.write_text(
-            yaml.safe_dump(
-                {
-                    "title": "My Show",
-                    "author-name": "Author",
-                    "description": "Desc",
-                    "episodes": [{"file": "ep01.mp3"}],
-                }
-            ),
-            encoding="utf-8",
-        )
-        pub = tmp_path / "myshow"
-        pub.mkdir()
-        (pub / "ep01.mp3").write_bytes(b"\x00" * 64)
-        proc = PodcastProcessor()
-        ok = proc.process_podcast("myshow", cfg)
-        assert ok is False
-        assert not (tmp_path / "myshow.xml").exists()
-        assert any(
-            record.levelname == "ERROR"
-            and "PUBLIC_BASE_URL" in record.message
-            and "ftp://example.com" in record.message
-            for record in caplog.records
-        )
+    @pytest.mark.parametrize(
+        ("url", "reason"),
+        [
+            ("ftp://example.com", "scheme must be http or https"),
+            ("https://", "must have a valid host"),
+            ("https://:443/pods", "must have a valid host"),
+            ("https://[::1", "must have a valid host"),
+            ("https://example.com?x=1", "must not contain a query"),
+            ("https://example.com?", "must not contain a query"),
+            ("https://example.com#top?x=1", "must not contain a fragment"),
+            ("https://example.com#", "must not contain a fragment"),
+        ],
+    )
+    def test_bad_base_url_preserves_feed(self, tmp_path, monkeypatch, caplog, url, reason):
+        cfg = _setup_show(tmp_path, monkeypatch)
+        monkeypatch.setenv("PUBLIC_BASE_URL", url)
+        feed = tmp_path / "myshow.xml"
+        feed.write_bytes(b"previous feed")
+
+        assert PodcastProcessor().process_podcast("myshow", cfg) is False
+
+        assert feed.read_bytes() == b"previous feed"
+        errors = [record.message for record in caplog.records if record.levelname == "ERROR"]
+        assert errors == [f"Invalid PUBLIC_BASE_URL '{url.rstrip('/')}' for myshow: {reason}"]
+
+    def test_base_url_with_path_is_used_in_feed_urls(self, tmp_path, monkeypatch):
+        cfg = _setup_show(tmp_path, monkeypatch)
+        monkeypatch.setenv("PUBLIC_BASE_URL", "https://[::1]:8443/pods/")
+        assert PodcastProcessor().process_podcast("myshow", cfg) is True
+        channel = ET.fromstring((tmp_path / "myshow.xml").read_bytes()).find("channel")
+        assert channel.findtext("link") == "https://[::1]:8443/pods"
+        assert channel.find("{http://www.w3.org/2005/Atom}link").get("href") == "https://[::1]:8443/pods/myshow.xml"
+        assert channel.find("item/enclosure").get("url") == "https://[::1]:8443/pods/myshow/ep.mp3"
+
+    @pytest.mark.parametrize(
+        ("first_guid", "second_guid", "reason"),
+        [
+            ("same", "same", "duplicate episode guid 'same' for 'ep.mp3' and 'other.mp3'"),
+            (" g\x00 ", "g", "duplicate episode guid 'g' for 'ep.mp3' and 'other.mp3'"),
+            (sha1(b"myshow/other.mp3").hexdigest(), None, "duplicate episode guid"),
+            (" \x00\t\ufffe", None, "empty episode guid for 'ep.mp3'"),
+        ],
+    )
+    def test_invalid_emitted_guids_preserve_feed(self, tmp_path, monkeypatch, caplog, first_guid, second_guid, reason):
+        cfg = _setup_show(tmp_path, monkeypatch)
+        (tmp_path / "myshow" / "other.mp3").write_bytes(b"audio")
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        data["episodes"] = [{"file": "ep.mp3", "guid": first_guid}, {"file": "other.mp3", "guid": second_guid}]
+        cfg.write_text(yaml.safe_dump(data), encoding="utf-8")
+        feed = tmp_path / "myshow.xml"
+        feed.write_bytes(b"previous feed")
+
+        assert PodcastProcessor().process_podcast("myshow", cfg) is False
+
+        assert feed.read_bytes() == b"previous feed"
+        errors = [record.message for record in caplog.records if record.levelname == "ERROR"]
+        assert len(errors) == 1
+        assert errors[0].startswith(f"Config validation failed for myshow: {reason}")
+
+    def test_guid_check_excludes_skipped_episodes(self, tmp_path, monkeypatch):
+        cfg = _setup_show(tmp_path, monkeypatch)
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        guid = sha1(b"myshow/ep.mp3").hexdigest()
+        data["episodes"].append({"file": "missing.mp3", "guid": guid})
+        cfg.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+        assert PodcastProcessor().process_podcast("myshow", cfg) is True
+
+        root = ET.fromstring((tmp_path / "myshow.xml").read_bytes())
+        assert [node.text for node in root.findall("channel/item/guid")] == [guid]
 
     def test_missing_public_dir(self, tmp_path, monkeypatch, caplog):
         monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", tmp_path)
@@ -694,20 +736,23 @@ class TestEdgeCases:
         errors = [r.message for r in caplog.records if r.levelname == "ERROR"]
         assert errors == ["Config validation failed for myshow: missing podcast configuration"]
 
-    @pytest.mark.usefixtures("fixed_duration")
-    def test_empty_channel_publishes_with_fallbacks(self, tmp_path, monkeypatch, caplog):
+    @pytest.mark.parametrize("description", ["", " \t", " \x00\uffff "])
+    def test_blank_channel_description_preserves_feed(self, tmp_path, monkeypatch, caplog, description):
         cfg = _setup_show(tmp_path, monkeypatch)
         cfg.write_text(
-            yaml.safe_dump({"title": "", "description": "", "episodes": [{"file": "ep.mp3"}]}), encoding="utf-8"
+            yaml.safe_dump({"title": "T", "description": description, "episodes": [{"file": "ep.mp3"}]}),
+            encoding="utf-8",
         )
-        assert PodcastProcessor().process_podcast("myshow", cfg) is True
-        channel = ET.fromstring((tmp_path / "myshow.xml").read_bytes()).find("channel")
-        assert channel.findtext("title") == "myshow"
-        assert channel.find("description") is None
-        assert [r.levelname for r in caplog.records if r.levelname in ("WARNING", "ERROR")] == []
-        assert [r.message for r in caplog.records if r.levelname == "INFO"] == [
-            f"Published myshow: 1 episodes -> {tmp_path / 'myshow.xml'}"
-        ]
+        feed = tmp_path / "myshow.xml"
+        feed.write_bytes(b"previous feed")
+
+        assert PodcastProcessor().process_podcast("myshow", cfg) is False
+
+        assert feed.read_bytes() == b"previous feed"
+        errors = [record.message for record in caplog.records if record.levelname == "ERROR"]
+        assert len(errors) == 1
+        assert errors[0].startswith("Config validation failed for myshow:")
+        assert "description must contain text after XML sanitization" in errors[0]
 
     @pytest.mark.parametrize("content", ["- a\n- b\n", "just a string\n", "42\n"])
     def test_non_mapping_config_fails_validation(self, tmp_path, caplog, content):
@@ -724,4 +769,4 @@ class TestEdgeCases:
         cfg.write_text(yaml.safe_dump({"title": "T", "description": "D"}), encoding="utf-8")
         assert PodcastProcessor().process_podcast("myshow", cfg) is False
         errors = [r.message for r in caplog.records if r.levelname == "ERROR"]
-        assert errors == ["Invalid PUBLIC_BASE_URL 'ftp://example.com' for myshow: must start with http:// or https://"]
+        assert errors == ["Invalid PUBLIC_BASE_URL 'ftp://example.com' for myshow: scheme must be http or https"]
