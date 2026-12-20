@@ -402,9 +402,9 @@ class TestMissingEpisodeFiles:
         assert "ep01.mp3" in xml
         assert "ep02.mp3" not in xml
         warnings = [r for r in caplog.records if r.levelname == "WARNING"]
-        assert len(warnings) == 1
-        assert "myshow" in warnings[0].message
-        assert "ep02.mp3" in warnings[0].message
+        assert "Skipping episode for myshow: file not found: ep02.mp3" in [r.message for r in warnings]
+        assert "myshow: not ready for Apple Podcasts: no show artwork (itunes:image)" in [r.message for r in warnings]
+        assert "myshow: not ready for Apple Podcasts: no category (itunes:category)" in [r.message for r in warnings]
         assert any("Published myshow: 1 episodes" in r.message and "1 skipped" in r.message for r in caplog.records)
 
     def test_all_episode_files_missing(self, tmp_path, monkeypatch, caplog):
@@ -454,7 +454,10 @@ class TestMissingEpisodeFiles:
         assert ok is True
         xml = (tmp_path / "myshow.xml").read_text(encoding="utf-8")
         assert xml.count("<item>") == 2
-        assert not any(r.levelname == "WARNING" for r in caplog.records)
+        assert [r.message for r in caplog.records if r.levelname == "WARNING"] == [
+            "myshow: not ready for Apple Podcasts: no show artwork (itunes:image)",
+            "myshow: not ready for Apple Podcasts: no category (itunes:category)",
+        ]
         assert not any("skipped" in r.message for r in caplog.records)
 
 

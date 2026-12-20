@@ -62,6 +62,8 @@ change (see [How it works](how-it-works.md#automatic-regeneration)).
 - Feed URL: `http://localhost:8080/myshow.xml`
 - Media files: `http://localhost:8080/myshow/ep01.mp3`
 
+A private feed works with any subscription URL. Submitting the feed to Apple Podcasts needs show artwork (square JPEG or PNG, 1400 to 3000 px), a category, and MP3, M4A or MP4 media. Podcastify warns when one is missing or unsuitable.
+
 ## Next steps
 
 - [Configuration reference](configuration.md)
