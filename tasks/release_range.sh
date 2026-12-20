@@ -13,10 +13,13 @@ else
   TAG_PATTERN='^$'
 fi
 
-case "${TAG}" in
-  *-*) PATTERN='^v20[0-9]{2}\.[0-9]+\.[0-9]+(-.*)?$' ;;
-  *) PATTERN='^v20[0-9]{2}\.[0-9]+\.[0-9]+$' ;;
-esac
+STABLE_PATTERN='^v20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$'
+PRERELEASE_PATTERN='^v20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(-[A-Za-z][0-9A-Za-z]*\.[1-9][0-9]*)?$'
+if printf '%s\n' "${TAG}" | grep -Eq "${PRERELEASE_PATTERN}" && printf '%s\n' "${TAG}" | grep -Eq -- '-'; then
+  PATTERN="${PRERELEASE_PATTERN}"
+else
+  PATTERN="${STABLE_PATTERN}"
+fi
 
 PREV="$(git log --simplify-by-decoration --format=%D "${END}^" 2>/dev/null | tr ',' '\n' | sed -n 's/^ *tag: //p' | grep -E "${PATTERN}" | head -n 1 || true)"
 START="${PREV:-${FIRST_COMMIT}}"

@@ -307,6 +307,23 @@ class TestRefusals:
         assert "preview failed: docker missing" in session.text
         assert not session.runner.ran("git", "tag", "-a")
 
+    def test_empty_preview_refuses_before_prompt(self):
+        session = Session({("task", "release:changelog"): _done(" \n\t")})
+        assert session.helper.run() == 1
+        assert (
+            "Refusing: the release notes preview is empty: Check that the range holds feat, fix, perf, build or revert commits, or breaking changes."
+            in session.text
+        )
+        assert not session.prompts
+        assert not session.runner.ran("git", "tag", "-a")
+
+    def test_empty_preview_is_reported_as_refusal_in_dry_run(self):
+        session = Session({("task", "release:changelog"): _done(" \n")}, dry_run=True)
+        assert session.helper.run() == 0
+        assert "Would refuse: the release notes preview is empty:" in session.text
+        assert "Dry run: no tag created." in session.lines
+        assert not session.prompts
+
     def test_every_problem_is_listed(self):
         session = Session(
             {
@@ -426,18 +443,24 @@ class TestWorkflowAgreement:
         assert CalVerTag.parse(name) is None
         assert not _workflow_pattern().match(name)
 
-    def test_the_tool_never_accepts_what_the_workflow_rejects(self):
-        pattern = _workflow_pattern()
+    def test_workflow_and_range_patterns_match_helper_over_shared_corpus(self):
+        script = (ROOT / "tasks" / "release_range.sh").read_text(encoding="utf-8")
+        stable = re.search(r"STABLE_PATTERN='([^']+)'", script)
+        prerelease = re.search(r"PRERELEASE_PATTERN='([^']+)'", script)
+        assert stable and prerelease, "range patterns not found in release_range.sh"
+        patterns = (_workflow_pattern(), re.compile(prerelease.group(1)), re.compile(stable.group(1)))
         candidates = [
-            f"v{y}.{m}.{p}{s}"
-            for y in (1999, 2026, 2100)
-            for m in (0, 1, 9, 12, 13)
-            for p in ("0", "7", "07", "10")
-            for s in ("", "-rc.1", "-rc.0", "-rc", "-x_y.1", "-1.1")
+            f"v{year}.{month}.{patch}{suffix}"
+            for year in (1999, 2026, 2030, 2100)
+            for month in (0, 1, 9, 12, 13)
+            for patch in ("0", "1", "07", "10")
+            for suffix in ("", "-rc.1", "-rc.0", "-rc.01", "-rc", "-1.1", "-x_y.1", "-rc.1.2", "-RC2.3", "-beta.10")
         ]
-        for name in candidates:
-            if CalVerTag.parse(name):
-                assert pattern.match(name), name
+        helper = [CalVerTag.parse(name) is not None for name in candidates]
+        for pattern in patterns[:2]:
+            assert [pattern.fullmatch(name) is not None for name in candidates] == helper
+        stable_accepts = [patterns[2].fullmatch(name) is not None for name in candidates]
+        assert stable_accepts == [accepted and "-" not in name for accepted, name in zip(helper, candidates)]
 
 
 class TestWorkflowRequiresMain:
