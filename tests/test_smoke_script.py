@@ -45,6 +45,13 @@ class TestSmokeScript:
         assert 'stop "$NAME"' in text
         assert 'stop "$INDEX_NAME"' in text
 
+    def test_cleans_the_work_directory_from_a_root_container(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        cleanup = text.split("cleanup() {", 1)[1].split("\n}\n", 1)[0]
+        assert '--user 0 --entrypoint sh -v "$WORK:/work" "$IMAGE"' in cleanup
+        assert "rm -rf /work/public /work/cache /work/podcasts" in cleanup
+        assert cleanup.index("--user 0") < cleanup.index('rm -rf "$WORK"')
+
     def test_checks_the_index_is_404_by_default_and_served_when_enabled(self):
         text = SCRIPT.read_text(encoding="utf-8")
         assert '[ "$code" = "404" ]' in text
