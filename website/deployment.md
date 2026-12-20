@@ -156,7 +156,7 @@ The root filesystem is read-only. `public/`, `podcasts/` and `cache/` stay writa
 
 ## nginx configuration
 
-The shipped `docker/podcastify/nginx.conf` listens on `SERVICE_PORT`, serves a fixed `/healthz` response for the container healthcheck, does not list directories, and answers 404 for dotfiles. Responses carry `X-Content-Type-Options: nosniff` and `Access-Control-Allow-Origin: *`. nginx always sends `Server: nginx`, without a version. MP3s are cached for one day without `immutable`, so an episode fixed in place under the same filename reaches listeners within a day:
+The shipped `docker/podcastify/nginx.conf` listens on `SERVICE_PORT`, serves a fixed `/healthz` response for the container healthcheck, does not list directories, and answers 404 for dotfiles. Responses carry `X-Content-Type-Options: nosniff` and `Access-Control-Allow-Origin: *`. nginx always sends `Server: nginx`, without a version. Every media type the feed can publish (`.mp3`, `.m4a`, `.mp4`, `.ogg`, `.opus`) and artwork are cached for one day without `immutable`, so an episode fixed in place under the same filename reaches listeners within a day. `.opus` is served as `audio/opus`, which Alpine's `mime.types` lacks. Error responses carry `Cache-Control: no-store`, so a 404 or 410 is never cached:
 
 ```nginx
 events {
@@ -165,6 +165,10 @@ events {
 
 http {
     include /etc/nginx/mime.types;
+    # Alpine's mime.types has no opus entry; the feed advertises audio/opus.
+    types {
+        audio/opus opus;
+    }
     default_type application/octet-stream;
 
     server_tokens off;
@@ -175,11 +179,17 @@ http {
     gzip_vary on;
     gzip_types text/plain text/css text/xml application/xml application/rss+xml application/json;
 
-    map $uri $podcastify_cache_control {
+    map $uri $podcastify_cache_lifetime {
         default "";
         ~*\.xml$ "public, max-age=300, must-revalidate";
-        ~*\.mp3$ "public, max-age=86400";
+        ~*\.(mp3|m4a|mp4|ogg|opus)$ "public, max-age=86400";
         ~*\.(jpg|jpeg|png|webp)$ "public, max-age=86400";
+    }
+
+    # Only successes and revalidations get a lifetime; a cached 404 or 410 would outlive the fix.
+    map $status $podcastify_cache_control {
+        ~^[23] $podcastify_cache_lifetime;
+        default "no-store";
     }
 
     server {
