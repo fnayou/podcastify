@@ -6,6 +6,8 @@
 
 The base image `python:3.15-alpine3.25` pins the Alpine and Python versions. nginx comes from Alpine's package repository, so `apk upgrade` patches it with the rest of the base. An upstream Go binary such as Caddy cannot be patched that way: its bundled dependencies wait for the next upstream release (see [ADR 0009](adr/0009-nginx-replaces-caddy.md)). The Alpine packages `tini`, `su-exec`, `ca-certificates` and `nginx` are installed without version pins, after `apk upgrade --no-cache` has patched the base packages. Pinning those packages to patch revisions breaks as Alpine moves to newer revisions, so the maintenance burden outweighs the benefit.
 
+The weekly `Scan` workflow checks the pinned Python tag's Docker Hub update time and Alpine suffix. A tag is stale when it has not been updated in 30 days or a newer Alpine suffix exists for the same Python minor. A failed weekly `Scan` run is the signal to update the Dockerfile `FROM` tag to the newest Alpine suffix for that Python minor, or to a newer Python minor. Run the check locally with `python3 tools/base_image_check.py`.
+
 ### Decision
 
 - **nginx, tini, su-exec, ca-certificates**: Not pinned to specific patch revisions; `apk upgrade` runs at build time.
