@@ -17,6 +17,8 @@ The weekly `Scan` workflow checks the pinned Python tag's Docker Hub update time
 ### Security
 
 - Pull requests build the image without pushing it, then smoke test it.
+- When a pull request changes `docker/podcastify/Dockerfile`, `requirements.txt`, `.dockerignore`, `.trivyignore` or `.github/workflows/ci.yml`, the CI `scan` job also builds the image for `linux/amd64` and `linux/arm64` without the layer cache and scans both with the release flags. A CRITICAL or HIGH finding with a fix fails the `docker` check. Only those files change which OS packages and Python libraries the image holds, so other pull requests get a non-blocking scan of the cached amd64 build.
+- A finding with no usable fix yet blocks every image pull request and every release. To accept it, add the CVE id to `.trivyignore` at the repository root, with a comment line above it giving the date, the package and the reason. Review the entry in its pull request, and remove it once the fix ships. Every scan reads the file: CI, the release and the weekly `Scan`.
 - Images are pushed to Docker Hub only on tagged releases. The release workflow rejects a tag that is not CalVer (`vYYYY.M.PATCH`, month without zero padding, optional `-rc.N`).
 - A release builds and pushes one untagged index for `linux/amd64` and `linux/arm64` with an SBOM. Trivy scans both platform manifests by digest. CRITICAL and HIGH findings with a fix fail the scan.
 - After both scans pass, the workflow signs the index provenance and promotes that digest to the version tag, dropping the Git tag's `v` prefix. A failed scan or attestation can leave an untagged digest in Docker Hub. Check the published provenance with `gh attestation verify oci://docker.io/fnayou/podcastify:YYYY.M.PATCH --repo fnayou/podcastify`.
