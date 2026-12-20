@@ -30,9 +30,15 @@ Then add a podcast: [Getting Started](https://fnayou.github.io/podcastify/gettin
 - Optional index page at `/` and automatic regeneration when configs or media change.
 - One image, no database, no account.
 
+## Versions
+
+Since `v2026.12.0`, releases use calendar versions: `vYYYY.M.PATCH`, with `PATCH` starting at 0 each month. Docker Hub carries `YYYY.M.PATCH` and `latest`; pin a version tag, such as `fnayou/podcastify:2026.12.0`, to choose when you upgrade.
+
+The 1.x versions are retired: their git tags, GitHub Releases and Docker Hub images were removed on 2026-12-20, and [`CHANGELOG.md`](https://github.com/fnayou/podcastify/blob/main/CHANGELOG.md) keeps their history. Coming from 1.x? Read the [v2026.12.0 release notes](https://github.com/fnayou/podcastify/releases/tag/v2026.12.0) first: nginx replaces Caddy, the container path variables are no longer settings, and configs that would produce an invalid feed are now rejected.
+
 ## Documentation
 
-The documentation site tracks `main`; older versions are in the releases.
+The documentation site tracks `main` and the `latest` image.
 
 - [Getting Started](https://fnayou.github.io/podcastify/getting-started/): install, run, first feed
 - [Deployment](https://fnayou.github.io/podcastify/deployment/): Compose, environment variables, reverse proxy, hardening
