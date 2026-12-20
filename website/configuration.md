@@ -8,6 +8,8 @@ Podcastify reads one YAML file per podcast from `./podcasts/`. The filename must
 
 When validation fails, Podcastify logs the podcast name and the reason and keeps any previously published feed.
 
+A private feed works with any subscription URL. Submitting the feed to Apple Podcasts needs show artwork (square JPEG or PNG, 1400 to 3000 px), a category, and MP3, M4A or MP4 media. Podcastify warns when artwork or category is missing, local artwork is unsuitable, or an episode uses `.ogg` or `.opus`.
+
 ## Minimal Example
 
 ```yaml
@@ -112,6 +114,8 @@ A non-empty `episodes:` list turns auto-discovery off: only the listed files are
 Each episode published in the feed needs a distinct GUID. An explicit GUID can conflict with another episode's generated GUID. Podcastify checks for conflicts after removing characters that XML forbids and ignoring surrounding whitespace.
 
 Each enclosure carries the MIME type of its extension: `audio/mpeg` (`.mp3`), `audio/x-m4a` (`.m4a`), `video/mp4` (`.mp4`), `audio/ogg` (`.ogg`) and `audio/opus` (`.opus`). Any other extension named in `episodes:` is published as `audio/mpeg`.
+
+For Apple Podcasts directory submission, use MP3, M4A or MP4 media. Podcastify warns when a feed includes `.ogg` or `.opus` episodes; private subscriptions can still use them.
 
 Set `pub_date` on every episode for a stable feed. The modification time changes when files are copied, restored from a backup or moved to another host, which reorders episodes and gives them new `pubDate` values, so some podcast apps show them as new.
 

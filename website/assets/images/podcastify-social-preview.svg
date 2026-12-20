@@ -17,7 +17,7 @@
 <text x="322" y="370" font-size="24" font-weight="400" fill="#cad3f5" text-anchor="start">  -v ./podcasts:/app/podcasts \</text>
 <text x="322" y="400" font-size="24" font-weight="400" fill="#cad3f5" text-anchor="start">  -v ./public:/app/public \</text>
 <text x="322" y="430" font-size="24" font-weight="400" fill="#cad3f5" text-anchor="start">  fnayou/podcastify</text>
-<text x="190" y="528" font-size="42" font-weight="700" fill="#eed49f" text-anchor="middle">7</text>
+<text x="190" y="528" font-size="42" font-weight="700" fill="#eed49f" text-anchor="middle">8</text>
 <text x="190" y="555.3" font-size="19.32" font-weight="400" fill="#8087a2" text-anchor="middle" letter-spacing="1">MODULES</text>
 <text x="490" y="528" font-size="42" font-weight="700" fill="#eed49f" text-anchor="middle">9</text>
 <text x="490" y="555.3" font-size="19.32" font-weight="400" fill="#8087a2" text-anchor="middle" letter-spacing="1">SETTINGS</text>

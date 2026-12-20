@@ -15,7 +15,7 @@
 <text x="472" y="462" font-size="44" font-weight="700" fill="#f5a97f" text-anchor="start">❯</text>
 <text x="540" y="462" font-size="44" font-weight="400" fill="#cad3f5" text-anchor="start">task docker:up</text>
 <rect x="921.6" y="426" width="26" height="46" fill="#f4dbd6"><animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;.5;.5;.95;1" dur="1.2s" repeatCount="indefinite"/></rect>
-<text x="330" y="380" font-size="46" font-weight="700" fill="#eed49f" text-anchor="end">7</text>
+<text x="330" y="380" font-size="46" font-weight="700" fill="#eed49f" text-anchor="end">8</text>
 <text x="330" y="409.9" font-size="21.16" font-weight="400" fill="#8087a2" text-anchor="end" letter-spacing="1">MODULES</text>
 <text x="330" y="462" font-size="46" font-weight="700" fill="#eed49f" text-anchor="end">9</text>
 <text x="330" y="491.9" font-size="21.16" font-weight="400" fill="#8087a2" text-anchor="end" letter-spacing="1">SETTINGS</text>

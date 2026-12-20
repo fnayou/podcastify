@@ -56,6 +56,7 @@ class Config:
         ".ogg": "audio/ogg",
         ".opus": "audio/opus",
     }
+    NON_APPLE_MEDIA_TYPES = frozenset({".ogg", ".opus"})
 
     DEFAULT_MEDIA_TYPE = "audio/mpeg"
 

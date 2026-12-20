@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
+from podcastify.apple_readiness import AppleReadiness
 from podcastify.config import Config
 from podcastify.index import IndexEntry, IndexPage
 from podcastify.logging_config import configure_logging
@@ -208,6 +209,8 @@ class PodcastProcessor:
             MediaProcessor.warm_durations([episode.path for episode in episodes])
 
             episodes.sort(key=lambda episode: episode.published, reverse=True)
+
+            AppleReadiness.warn(podcast_name, validated, episodes)
 
             logger.debug(f"Episode count: {podcast_name} -> {len(episodes)} episodes")
             logger.debug(f"Sort order: {podcast_name} by pub_date desc")
