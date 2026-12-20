@@ -202,15 +202,16 @@ The task runs a pinned git-cliff image in a throwaway container with the reposit
 3. The helper fetches `main` and the tags, refuses unless the checks above hold and the latest `CI` run for `HEAD` is green (the CI check is skipped, with a note, when `gh` is not installed), and prints the proposed tag and the release notes preview from `task release:changelog`. Review the notes.
 4. Answer `y` to create the annotated tag `Release <tag>` locally. Any other answer creates nothing.
 5. The helper never pushes. Run the `git push origin <tag>` command it prints.
-6. Watch the `Release` workflow: `validate-tag` (the tag name, and the tagged commit is on `main`), `notes-check`, `test`, `docker`, `release`.
-7. Check the Docker Hub tags (`YYYY.M.PATCH` and, for a stable release, `latest`), the Docker Hub overview and the GitHub Release page (notes, the three `docker` lines, prerelease flag for a candidate).
+6. Watch the `Release` workflow. The `validate-tag` job checks the tag and its commit, then `notes-check` and `test` run. The `docker` job pushes the candidate index by digest. The `scan` job checks both platform manifests with Trivy. The `promote-version` job attests the index and publishes its version tag. For stable releases, `promote-latest` updates `latest` if the version is at least as new as the current one. The `release` job syncs the Docker Hub overview for stable releases and creates the GitHub Release.
+7. Check the version tag, the `latest` tag and Docker Hub overview for stable releases, and the GitHub Release page for the notes, digest reference, provenance verification command and prerelease flag.
 
 The next tag is `vYYYY.M.PATCH` for the current UTC month, where `PATCH` is the highest stable `PATCH` already tagged in that month plus one, or `0`. The `PATCH` is compared as a number, so `9` is followed by `10`. Tags that are not CalVer-shaped (`v1.x`, `1.0.1`) are ignored. A release candidate tag (`-rc.N`) never counts as the holder of a `PATCH`: with `v2026.10.0-rc.1` and no stable tag, the next stable tag is `v2026.10.0`, not `v2026.10.1`. `PRERELEASE=rc` proposes the next candidate of the next stable tag, numbered from `rc.1`.
 
-If a release fails:
-- Before the image is pushed (`validate-tag`, `notes-check`, `test`, or a red `docker` job before the push step): nothing is published. Fix the cause on `main`. Delete the bad tag locally and on `origin` (`git tag -d <tag>` and `git push origin :refs/tags/<tag>`), a deliberate owner action, then run `task release:tag` again; it proposes the same tag.
-- After the image is pushed (the `release` job is red): the image is public, so do not reuse the tag. Create the GitHub Release by hand from the tag with the notes from `task release:changelog TAG=<tag>`, or fix the cause and release the next `PATCH`.
-- A red "Sync Docker Hub overview" step does not fail the release; see the token note above.
+If a release fails, first check whether the version tag exists on Docker Hub.
+
+- Before version promotion, no release tag is visible on Docker Hub. A failed scan or attestation can leave an untagged digest in the registry. For a transient failure, re-run the failed jobs. If the tagged commit needs a fix, fix it on `main`, then delete the Git tag locally and on `origin` (`git tag -d <tag>` and `git push origin :refs/tags/<tag>`) and run `task release:tag` again.
+- Once the version tag exists, keep the Git and Docker Hub version tags as published. Fix the cause of the failure and re-run the failed jobs on the original workflow run. Re-run `promote-latest` if promotion failed, or `release` if GitHub Release creation failed.
+- The overview sync is non-blocking. If it fails, check the Docker Hub token and re-run the `release` job to retry the sync.
 
 ## CI time budget
 
