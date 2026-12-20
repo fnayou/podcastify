@@ -23,7 +23,7 @@
    task dev:setup
    ```
 
-   `task dev:setup` creates `.venv`, installs `requirements.txt` and `requirements-dev.txt` into it, and runs `task dev:hooks`. The test tasks use `.venv/bin/python` when it exists.
+   Development needs Python 3.14 or newer (`requires-python` in `pyproject.toml`, the one place it is declared). `task doctor` checks `python3` and an existing `.venv`. `task dev:setup` creates `.venv` with `python3`, or with another interpreter given as `task dev:setup PYTHON=python3.15`, installs `requirements.txt` and `requirements-dev.txt` into it, and runs `task dev:hooks`. It refuses an interpreter or an existing `.venv` below the minimum and says how to recreate it. The test tasks use `.venv/bin/python` when it exists.
 
 Tasks that only you need can go in a `Taskfile.dev.yml` at the repository root. It is optional, git-ignored, and its tasks appear under the `devlocal:` prefix.
 

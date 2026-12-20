@@ -79,4 +79,6 @@ tasks:
         {{.COMPOSE}} config --quiet >/dev/null 2>&1 || { echo "Compose file: INVALID"; ok=0; }
         [ -d "{{.PUBLIC_DIR}}" ]   || { echo "Missing dir: {{.PUBLIC_DIR}}"; ok=0; }
         [ -d "{{.PODCASTS_DIR}}" ] || { echo "Missing dir: {{.PODCASTS_DIR}}"; ok=0; }
+        python3 tools/check_python.py python3 || ok=0
+        [ ! -e .venv/bin/python ] || python3 tools/check_python.py .venv/bin/python || ok=0
         [ $ok -eq 1 ] && echo "All good" || exit 1
