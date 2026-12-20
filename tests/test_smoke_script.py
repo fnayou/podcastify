@@ -57,6 +57,27 @@ class TestSmokeScript:
         assert '[ "$cache" = "public, max-age=86400" ]' in text
         assert '[ "$cache" = "no-store" ]' in text
 
+    def test_second_run_uses_the_documented_hardened_flags(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        second_run = text.split('docker run -d --name "$INDEX_NAME"', 1)[1].split('"$IMAGE"', 1)[0]
+        for flag in (
+            "--user 1000:1000",
+            "--read-only",
+            "--tmpfs /tmp",
+            "--security-opt no-new-privileges:true",
+            "--cap-drop ALL",
+        ):
+            assert flag in second_run
+        assert '-v "$WORK/cache:/app/.cache"' in second_run
+
+    def test_checks_head_and_byte_range_on_an_episode(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        assert '-I "$episode"' in text
+        assert "content-length: ${size}" in text
+        assert "-r 0-99" in text
+        assert '[ "$code" = "206" ]' in text
+        assert "content-range: bytes 0-99/${size}" in text
+
     def test_checks_retired_feed_returns_410(self):
         text = SCRIPT.read_text(encoding="utf-8")
         assert "retired: true" in text

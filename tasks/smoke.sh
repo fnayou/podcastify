@@ -9,7 +9,7 @@ WORK="$(mktemp -d)"
 INDEX_NAME="${NAME}-index"
 
 stop() {
-  docker exec "$1" sh -c 'rm -rf /app/public/* /app/public/.[!.]*' >/dev/null 2>&1 || true
+  docker exec "$1" sh -c 'rm -rf /app/public/* /app/public/.[!.]* /app/.cache/* /app/.cache/.[!.]*' >/dev/null 2>&1 || true
   docker rm -f "$1" >/dev/null 2>&1 || true
 }
 
@@ -39,7 +39,7 @@ fetch() {
   curl -fsS --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors --max-time 2 "$@"
 }
 
-mkdir -p "$WORK/podcasts" "$WORK/public/smoke"
+mkdir -p "$WORK/podcasts" "$WORK/public/smoke" "$WORK/cache"
 cp "$(dirname "$0")/../tests/fixtures/audio/cbr.mp3" "$WORK/public/smoke/ep01.mp3"
 # Not in the feed (explicit episode list); only checks how nginx serves opus.
 cp "$(dirname "$0")/../tests/fixtures/audio/cbr.mp3" "$WORK/public/smoke/extra.opus"
@@ -65,6 +65,7 @@ docker run -d --name "$NAME" \
   -e PUBLIC_BASE_URL="http://localhost:${PORT}" \
   -v "$WORK/podcasts:/app/podcasts" \
   -v "$WORK/public:/app/public" \
+  -v "$WORK/cache:/app/.cache" \
   "$IMAGE" >/dev/null
 
 fetch -o /dev/null "http://127.0.0.1:${PORT}/healthz" || fail "/healthz did not return 200 within 30 s"
@@ -74,6 +75,15 @@ ctype="$(curl -sS --max-time 2 -o /dev/null -w '%{content_type}' "http://127.0.0
 [ "$ctype" = "application/rss+xml; charset=utf-8" ] || fail "/smoke.xml content type is ${ctype}"
 grep -q '<itunes:duration>0:01</itunes:duration>' "$WORK/smoke.xml" || fail "episode duration not read from the media file"
 fetch -o /dev/null "http://127.0.0.1:${PORT}/smoke/ep01.mp3" || fail "episode media not served"
+episode="http://127.0.0.1:${PORT}/smoke/ep01.mp3"
+size="$(wc -c < "$WORK/public/smoke/ep01.mp3" | tr -d ' ')"
+curl -sS --max-time 2 -I "$episode" | tr -d '\r' > "$WORK/head.txt"
+grep -q '^HTTP/[0-9.]* 200' "$WORK/head.txt" || fail "HEAD on the episode did not return 200"
+grep -qi "^content-length: ${size}\$" "$WORK/head.txt" || fail "HEAD on the episode has no Content-Length: ${size}"
+code="$(curl -sS --max-time 2 -r 0-99 -o "$WORK/range.bin" -D "$WORK/range.txt" -w '%{http_code}' "$episode")"
+[ "$code" = "206" ] || fail "Range request answered ${code}, expected 206"
+tr -d '\r' < "$WORK/range.txt" | grep -qi "^content-range: bytes 0-99/${size}\$" || fail "Range request has no Content-Range: bytes 0-99/${size}"
+[ "$(wc -c < "$WORK/range.bin" | tr -d ' ')" = "100" ] || fail "Range request did not return 100 bytes"
 opus="http://127.0.0.1:${PORT}/smoke/extra.opus"
 ctype="$(curl -sS --max-time 2 -o /dev/null -w '%{content_type}' "$opus")"
 [ "$ctype" = "audio/opus" ] || fail "/smoke/extra.opus content type is ${ctype}, expected audio/opus"
@@ -89,6 +99,8 @@ code="$(status "http://127.0.0.1:${PORT}/")"
 [ "$code" = "404" ] || fail "/ answered ${code} by default, expected 404"
 
 # Same mounts, so the feed from the first run is already there and this start is quick.
+# The first run started as root and handed public/, the feeds and the cache to uid 1000,
+# which the hardened setup in website/deployment.md requires before it starts.
 docker rm -f "$NAME" >/dev/null
 cat > "$WORK/podcasts/retired-podcast.yaml" <<'EOF'
 title: "Retired"
@@ -96,14 +108,21 @@ description: "Retired smoke test feed"
 retired: true
 EOF
 docker run -d --name "$INDEX_NAME" \
+  --user 1000:1000 \
+  --read-only \
+  --tmpfs /tmp \
+  --security-opt no-new-privileges:true \
+  --cap-drop ALL \
   -p "127.0.0.1:${PORT}:8080" \
   -e PUBLIC_BASE_URL="http://localhost:${PORT}" \
   -e PUBLISH_INDEX=true \
   -v "$WORK/podcasts:/app/podcasts" \
   -v "$WORK/public:/app/public" \
+  -v "$WORK/cache:/app/.cache" \
   "$IMAGE" >/dev/null
 
-fetch -o /dev/null "http://127.0.0.1:${PORT}/healthz" || fail "/healthz did not return 200 with PUBLISH_INDEX=true"
+fetch -o /dev/null "http://127.0.0.1:${PORT}/healthz" || fail "/healthz did not return 200 in hardened mode with PUBLISH_INDEX=true"
+docker logs "$INDEX_NAME" 2>&1 | grep -q "hardened mode" || fail "the second run did not start in hardened mode"
 code="$(status "http://127.0.0.1:${PORT}/retired.xml")"
 [ "$code" = "410" ] || fail "/retired.xml answered ${code}, expected 410"
 fetch "http://127.0.0.1:${PORT}/" > "$WORK/index.html" || fail "/ not served with PUBLISH_INDEX=true"
