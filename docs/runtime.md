@@ -44,19 +44,21 @@ values as the generator: `true/yes/1/on` run the generator at boot.
 ### Automatic regeneration
 
 With `GENERATE_INTERVAL` set to a whole number of seconds above `0`, the
-entrypoint starts `app.py watch --interval <seconds>` in the background under
-the same `$RUNAS`, then `exec`s nginx. Every interval the watcher compares a
-fingerprint of the configs (`PODCASTS_ROOT/*-podcast.yaml`) and the media
-(`PUBLIC_ROOT/<name>/*` with a known media extension): path, size and mtime.
-When it changes, the watcher regenerates every feed. Polling needs no extra
+entrypoint starts `app.py watch --interval <seconds> --initial-run` in the
+background under the same `$RUNAS`, then `exec`s nginx. Every interval the
+watcher compares a fingerprint of non-dot `*-podcast.yaml` configs and every
+non-dot regular file in `PUBLIC_ROOT/<name>/`: path, size and mtime. Top-level
+files in `PUBLIC_ROOT` are excluded. When it changes, the watcher regenerates
+every feed. Polling needs no extra
 package and works on SMB/NFS and Docker Desktop bind mounts, where inotify does
 not fire. The default `0` turns it off; any other value warns and turns it off.
 
-The watcher starts from the state left by the boot generation and only acts on
-later changes. If the boot generation exited non-zero, the watcher starts with
-`--initial-run` and regenerates on its first check, so a failed boot run is
-retried and logged again rather than hidden. A failed regeneration logs an
-error and waits for the next change. The watcher is a child of `tini`, which
+When `RUN_ON_START` is true, the watcher regenerates on its first check to catch
+files added during boot generation, regardless of the boot run's exit code.
+When `RUN_ON_START` is false, it starts from the current state and waits for a
+later change. Scan errors keep the last good state and log a warning;
+unexpected check errors log a traceback and polling continues. A failed
+regeneration logs an error and waits for the next change. The watcher is a child of `tini`, which
 reaps it; it stops with the container when nginx exits.
 
 The generator writes `<name>.xml` only when its content differs from the file

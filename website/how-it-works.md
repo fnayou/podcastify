@@ -59,9 +59,11 @@ index) on `SERVICE_PORT`. The generator runs once at boot when `RUN_ON_START` is
 
 ### Automatic regeneration
 
-With `GENERATE_INTERVAL` set to a number of seconds above `0`, a background watcher compares the configs and media
-(path, size, modification time) every interval and regenerates the feeds when something changed. It polls, so it works
-on network shares and Docker Desktop mounts, where file events do not arrive. `0`, the default, turns it off.
+With `GENERATE_INTERVAL` set to a number of seconds above `0`, a background watcher compares non-dot podcast configs
+and every non-dot regular file in each podcast's public directory (path, size, modification time) every interval.
+It regenerates feeds when something changes. With `RUN_ON_START=true`, its first check catches files added during boot
+generation; with `RUN_ON_START=false`, it starts from the current state and waits for a later change. It polls, so it
+works on network shares and Docker Desktop mounts, where file events do not arrive. `0`, the default, turns it off.
 
 ### User and permissions
 

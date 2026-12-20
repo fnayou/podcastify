@@ -94,10 +94,12 @@ not covered there. Read both before proposing changes to `podcastify/`.
   removed. nginx serves it at `/`; without the file `/` is 404.
   A failed index write counts as one failed podcast in the exit code.
 - **Watcher**: `FeedWatcher` (cli.py) polls a fingerprint (path, size,
-  mtime_ns) of `*-podcast.yaml` configs and `public/<name>/` media every
-  `--interval` seconds and runs `process_all_podcasts()` on a change. The
-  baseline is the state at start, or none with `--initial-run`. The
-  entrypoint starts it in the background when `GENERATE_INTERVAL` is above 0.
+  mtime_ns) of non-dot `*-podcast.yaml` configs and every non-dot regular file
+  in non-dot `public/<name>/` directories every `--interval` seconds. A scan
+  error keeps the last good state, and check errors are logged before polling
+  continues. The entrypoint uses `--initial-run` when both `RUN_ON_START` is
+  true and `GENERATE_INTERVAL` is above 0; otherwise it starts from its current
+  baseline and waits for a later change.
 - **CLI and exit codes**: `main(argv)` (cli.py) parses with `argparse`:
   `app.py [generate [--dry-run] | watch --interval N [--initial-run]]`. With
   `RUN_ON_START=true` the generator also runs when no subcommand is given.
