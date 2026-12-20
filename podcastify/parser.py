@@ -194,6 +194,7 @@ class Episode:
     model: EpisodeModel
     path: Path
     published: datetime
+    size: int
 
 
 def _unknown_keys(parsed: PodcastFileModel, channel: PodcastChannelModel) -> List[str]:
@@ -275,18 +276,18 @@ class EpisodeManager:
         return [
             EpisodeManager._episode(EpisodeModel(file=media.name), media)
             for media in sorted(pub_dir.iterdir())
-            if media.suffix.lower() in Config.MEDIA_TYPES and media.is_file()
+            if not media.name.startswith(".") and media.suffix.lower() in Config.MEDIA_TYPES and media.is_file()
         ]
 
     @staticmethod
     def _episode(model: EpisodeModel, path: Path) -> Episode:
         if model.pub_date is not None:
-            return Episode(model, path, model.pub_date)
+            return Episode(model, path, model.pub_date, 0)
         try:
             mtime = path.stat().st_mtime
         except OSError:
             mtime = 0.0
-        return Episode(model, path, datetime.fromtimestamp(mtime, tz=timezone.utc))
+        return Episode(model, path, datetime.fromtimestamp(mtime, tz=timezone.utc), 0)
 
     @staticmethod
     def media_type(path: Path) -> str:

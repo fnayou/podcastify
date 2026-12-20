@@ -376,6 +376,29 @@ class TestMissingEpisodeFiles:
         assert not (tmp_path / "myshow.xml").exists()
         assert any("No episodes found for myshow" in r.message for r in caplog.records)
 
+    def test_all_unservable_episodes_keep_existing_feed(self, tmp_path, monkeypatch, caplog):
+        monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", tmp_path)
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
+        monkeypatch.setattr("podcastify.config.Config.PUBLISH_XML", True)
+        cfg = self._write_config(
+            tmp_path,
+            [{"file": "folder.mp3"}, {"file": ".hidden.mp3"}, {"file": "gone.mp3"}],
+        )
+        pub = tmp_path / "myshow"
+        pub.mkdir()
+        (pub / "folder.mp3").mkdir()
+        (pub / ".hidden.mp3").write_bytes(b"audio")
+        feed = tmp_path / "myshow.xml"
+        feed.write_text("previous feed", encoding="utf-8")
+
+        assert PodcastProcessor().process_podcast("myshow", cfg) is False
+
+        assert feed.read_text(encoding="utf-8") == "previous feed"
+        reasons = [record.message for record in caplog.records if record.levelname == "WARNING"]
+        assert "Skipping episode for myshow: not a regular file: folder.mp3" in reasons
+        assert "Skipping episode for myshow: hidden file, nginx does not serve it: .hidden.mp3" in reasons
+        assert "Skipping episode for myshow: file not found: gone.mp3" in reasons
+
     def test_auto_discovered_episodes_unaffected(self, tmp_path, monkeypatch, caplog):
         monkeypatch.setattr("podcastify.config.Config.PODCASTS_ROOT", tmp_path)
         monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)

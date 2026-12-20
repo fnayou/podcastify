@@ -7,6 +7,7 @@ import re
 import stat
 import tempfile
 import time
+from dataclasses import replace
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -155,10 +156,19 @@ class PodcastProcessor:
             discovered = self.episode_manager.discover_episodes(podcast_name, validated)
             episodes: List[Episode] = []
             for episode in discovered:
-                if episode.path.exists():
-                    episodes.append(episode)
+                if episode.path.name.startswith("."):
+                    reason = "hidden file, nginx does not serve it"
                 else:
-                    logger.warning(f"Skipping episode for {podcast_name}: file not found: {episode.model.file}")
+                    try:
+                        file_stat = episode.path.stat()
+                    except OSError:
+                        reason = "file not found"
+                    else:
+                        if stat.S_ISREG(file_stat.st_mode):
+                            episodes.append(replace(episode, size=file_stat.st_size))
+                            continue
+                        reason = "not a regular file"
+                logger.warning(f"Skipping episode for {podcast_name}: {reason}: {episode.model.file}")
             skipped = len(discovered) - len(episodes)
             if not episodes:
                 logger.warning(f"No episodes found for {podcast_name} in {pub_dir}")

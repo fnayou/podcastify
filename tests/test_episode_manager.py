@@ -58,6 +58,17 @@ class TestDiscoverEpisodes:
         assert episodes[0].model.file == "ep01.mp3"
         assert episodes[1].model.file == "ep02.mp3"
 
+    def test_auto_scan_skips_hidden_media_files(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
+        pub_dir = tmp_path / "myshow"
+        pub_dir.mkdir()
+        (pub_dir / ".ep01.mp3").write_bytes(b"\x00")
+        (pub_dir / "ep02.mp3").write_bytes(b"\x00")
+
+        episodes = EpisodeManager.discover_episodes("myshow")
+
+        assert [episode.model.file for episode in episodes] == ["ep02.mp3"]
+
     def test_auto_scan_missing_dir(self, tmp_path, monkeypatch):
         monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", tmp_path)
         episodes = EpisodeManager.discover_episodes("nonexistent")
