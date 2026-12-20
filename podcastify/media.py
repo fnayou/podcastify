@@ -1,6 +1,8 @@
 import json
 import logging
 import math
+import os
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -37,29 +39,37 @@ class MediaProcessor:
         cls._migrate_legacy_cache()
 
         path = cls._cache_path()
-        if not path.exists():
-            return
+        cls._duration_cache.update(cls._read_disk_cache(path, warn=True))
+
+    @classmethod
+    def _read_disk_cache(cls, path: Path, warn: bool = False) -> Dict[Tuple[str, float], Optional[float]]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         # ValueError covers JSONDecodeError and UnicodeDecodeError: a damaged file is a cache miss, not a failed run.
+        except FileNotFoundError:
+            return {}
         except (OSError, ValueError) as e:
-            logger.warning(f"Failed to load duration cache: {e}")
-            return
+            if warn:
+                logger.warning(f"Failed to load duration cache: {e}")
+            return {}
         if not isinstance(data, dict) or data.get("version") != cls.CACHE_VERSION:
-            logger.info(f"Ignoring duration cache in an older format: {path}")
-            return
+            if warn:
+                logger.info(f"Ignoring duration cache in an older format: {path}")
+            return {}
         durations = data.get("durations")
         if not isinstance(durations, dict):
-            return
+            return {}
+        parsed: Dict[Tuple[str, float], Optional[float]] = {}
         for key, val in durations.items():
-            if not cls._is_cacheable(val):
+            if not isinstance(key, str) or not cls._is_cacheable(val):
                 continue
             parts = key.rsplit("|", 1)
             if len(parts) == 2:
                 try:
-                    cls._duration_cache[(parts[0], float(parts[1]))] = val
+                    parsed[(parts[0], float(parts[1]))] = val
                 except ValueError:
                     continue
+        return parsed
 
     @staticmethod
     def _is_cacheable(val: object) -> bool:
@@ -93,8 +103,10 @@ class MediaProcessor:
         path = cls._cache_path()
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
+            merged = cls._read_disk_cache(path)
+            merged.update(cls._duration_cache)
             newest: Dict[str, Tuple[float, Optional[float]]] = {}
-            for (file_name, mtime), v in cls._duration_cache.items():
+            for (file_name, mtime), v in merged.items():
                 if file_name not in newest or mtime > newest[file_name][0]:
                     newest[file_name] = (mtime, v)
             durations = {}
@@ -102,10 +114,18 @@ class MediaProcessor:
                 file_path = Path(file_name)
                 if file_path.exists():
                     durations[cls._cache_key(file_path, mtime)] = v
-            # Atomic write: avoids a half-written cache if multiple saves race.
-            tmp = path.with_suffix(path.suffix + ".tmp")
-            tmp.write_text(json.dumps({"version": cls.CACHE_VERSION, "durations": durations}), encoding="utf-8")
-            tmp.replace(path)
+            fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as cache_file:
+                    cache_file.write(json.dumps({"version": cls.CACHE_VERSION, "durations": durations}))
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, path)
+            except Exception:
+                try:
+                    os.unlink(tmp)
+                except FileNotFoundError:
+                    pass
+                raise
             logger.debug(f"Cache save: {len(durations)} entries written to {path}")
         except OSError as e:
             logger.warning(f"Failed to save duration cache: {e}")

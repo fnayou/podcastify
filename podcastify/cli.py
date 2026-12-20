@@ -1,4 +1,6 @@
 import argparse
+import contextlib
+import fcntl
 import logging
 import os
 import re
@@ -230,7 +232,35 @@ class PodcastProcessor:
             logger.info(f"Unchanged index: {len(self.index_entries)} feed(s), kept {out}")
         return True
 
+    @staticmethod
+    @contextlib.contextmanager
+    def _run_lock():
+        lock_path = Config.CACHE_ROOT / ".podcastify.lock"
+        lock_file = None
+        try:
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+            lock_file = os.fdopen(fd, "r+")
+        except OSError as e:
+            logger.warning(f"Could not acquire generator run lock at {lock_path}: {e}; continuing without lock")
+            yield
+            return
+        try:
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                logger.info("Waiting for another generator run to finish")
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            lock_file.close()
+
     def process_all_podcasts(self) -> int:
+        with self._run_lock():
+            return self._process_all_podcasts_locked()
+
+    def _process_all_podcasts_locked(self) -> int:
         self.remove_stale_temp_files()
         self.index_entries = []
         configs = self.config_manager.discover_podcast_configs()

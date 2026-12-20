@@ -283,6 +283,42 @@ class TestCache:
         saved = json.loads(cache_file.read_text(encoding="utf-8"))
         assert saved["durations"] == {f"{path}|300.0": 3.0}
 
+    def test_save_merges_disk_entries_and_memory_wins(self, tmp_path, cache_file):
+        disk_file = tmp_path / "disk.mp3"
+        memory_file = tmp_path / "memory.mp3"
+        disk_file.touch()
+        memory_file.touch()
+        disk_key = f"{disk_file}|{disk_file.stat().st_mtime}"
+        memory_key = f"{memory_file}|{memory_file.stat().st_mtime}"
+        cache_file.write_text(
+            json.dumps({"version": MediaProcessor.CACHE_VERSION, "durations": {disk_key: 10, memory_key: 20}}),
+            encoding="utf-8",
+        )
+        MediaProcessor._duration_cache[(str(memory_file), memory_file.stat().st_mtime)] = 30
+
+        MediaProcessor._save_disk_cache()
+
+        assert json.loads(cache_file.read_text(encoding="utf-8"))["durations"] == {disk_key: 10, memory_key: 30}
+
+    def test_each_save_uses_unique_temp_path_and_cleans_up(self, mocker, mock_mp3, cache_file):
+        mkstemp = mocker.spy(__import__("podcastify.media", fromlist=["tempfile"]).tempfile, "mkstemp")
+        MediaProcessor._duration_cache[(str(mock_mp3), mock_mp3.stat().st_mtime)] = 2
+        MediaProcessor._save_disk_cache()
+        MediaProcessor._save_disk_cache()
+        temp_paths = [result[1] for result in mkstemp.spy_return_list]
+        assert len(mkstemp.call_args_list) == 2
+        assert len(set(temp_paths)) == 2
+        assert not list(cache_file.parent.glob(f".{cache_file.name}.*.tmp"))
+
+    def test_save_failure_removes_temp_file(self, mocker, mock_mp3, cache_file, caplog):
+        MediaProcessor._duration_cache[(str(mock_mp3), mock_mp3.stat().st_mtime)] = 2
+        mocker.patch("podcastify.media.os.replace", side_effect=OSError("disk full"))
+
+        MediaProcessor._save_disk_cache()
+
+        assert _warnings(caplog) == ["Failed to save duration cache: disk full"]
+        assert not list(cache_file.parent.glob(f".{cache_file.name}.*.tmp"))
+
     @pytest.mark.parametrize("content", ['["a"]', '"text"', "42"])
     def test_non_dict_cache_is_ignored(self, cache_file, content):
         cache_file.write_text(content, encoding="utf-8")
@@ -374,7 +410,7 @@ class TestCache:
 
     def test_unwritable_cache_warns_with_reason(self, mocker, mock_mp3, cache_file, caplog):
         MediaProcessor._duration_cache[(str(mock_mp3), 1.0)] = 2.0
-        mocker.patch("pathlib.Path.write_text", side_effect=OSError("disk full"))
+        mocker.patch("podcastify.media.os.replace", side_effect=OSError("disk full"))
         MediaProcessor._save_disk_cache()
         assert _warnings(caplog) == ["Failed to save duration cache: disk full"]
 
