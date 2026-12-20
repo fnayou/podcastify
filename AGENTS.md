@@ -15,7 +15,7 @@ Python 3.15 (`podcastify/` package, thin `app.py` entry), PyYAML, pydantic, ngin
 
 ```
 app.py                  # CLI entry point
-podcastify/             # config, parser, media, rss, cli, logging_config
+podcastify/             # config, parser, media, rss, index, apple_readiness, cli, logging_config
 docker/podcastify/      # Dockerfile, nginx.conf, entrypoint.sh
 podcasts/               # YAML configs: <name>-podcast.yaml
 public/                 # media in <name>/, feeds in <name>.xml
@@ -53,7 +53,10 @@ task worktree:verify            # check lane tooling and the merge refusals
 | `MediaProcessor` | `media.py` | tinytag duration, persistent cache |
 | `ConfigurationManager`, `EpisodeManager` | `parser.py` | YAML load/validate, episode discovery |
 | `RSSGenerator` | `rss.py` | iTunes RSS XML |
+| `IndexPage` | `index.py` | optional `public/index.html` listing the feeds |
+| `AppleReadiness` | `apple_readiness.py` | Apple Podcasts submission warnings |
 | `PodcastProcessor` | `cli.py` | load, validate, generate, atomic write |
+| `FeedWatcher` | `cli.py` | watch mode: regenerate when configs or media change |
 
 Invariants and gotchas: `docs/architecture-notes.md`. Runtime and container: `docs/runtime.md`. User-facing pages: `website/`.
 
