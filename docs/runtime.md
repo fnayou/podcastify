@@ -16,9 +16,9 @@ The base image `python:3.15-alpine3.25` pins the Alpine and Python versions. ngi
 
 - Pull requests build the image without pushing it, then smoke test it.
 - Images are pushed to Docker Hub only on tagged releases. The release workflow rejects a tag that is not CalVer (`vYYYY.M.PATCH`, month without zero padding, optional `-rc.N`).
-- A release pushes the image as `YYYY.M.PATCH` (the tag without the `v`), plus `latest` for a stable tag. A prerelease tag pushes only its exact version and does not move `latest`. There is no `v`-prefixed and no `major.minor` tag.
-- A release builds the amd64 image locally without pushing, scans it with Trivy (CRITICAL and HIGH findings with a fix fail the job), and only then pushes the multi-arch image. A failed scan publishes nothing.
-- An SBOM is attached to each release image, and one signed provenance attestation is published for its digest (BuildKit's own provenance is off). Check it with `gh attestation verify oci://docker.io/fnayou/podcastify:YYYY.M.PATCH --repo fnayou/podcastify`.
+- A release builds and pushes one untagged index for `linux/amd64` and `linux/arm64` with an SBOM. Trivy scans both platform manifests by digest. CRITICAL and HIGH findings with a fix fail the scan.
+- After both scans pass, the workflow signs the index provenance and promotes that digest to the version tag, dropping the Git tag's `v` prefix. A failed scan or attestation can leave an untagged digest in Docker Hub. Check the published provenance with `gh attestation verify oci://docker.io/fnayou/podcastify:YYYY.M.PATCH --repo fnayou/podcastify`.
+- Stable releases move `latest` when their version is at least as new as the current version. Prereleases publish only their exact version. The scheduled scan checks both platforms of `latest`.
 
 ## Process Management
 
