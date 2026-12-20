@@ -9,13 +9,17 @@ WORK="$(mktemp -d)"
 INDEX_NAME="${NAME}-index"
 
 stop() {
-  docker exec "$1" sh -c 'rm -rf /app/public/* /app/public/.[!.]* /app/.cache/* /app/.cache/.[!.]*' >/dev/null 2>&1 || true
   docker rm -f "$1" >/dev/null 2>&1 || true
 }
 
+# The runs leave files owned by uid 1000 in directories owned by the host user, and the
+# reverse, so neither the host user nor the hardened container (no capabilities) can
+# delete everything. A throwaway root container from the same image can.
 cleanup() {
   stop "$NAME"
   stop "$INDEX_NAME"
+  docker run --rm --user 0 --entrypoint sh -v "$WORK:/work" "$IMAGE" \
+    -c 'rm -rf /work/public /work/cache /work/podcasts' >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
