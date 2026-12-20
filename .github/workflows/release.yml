@@ -32,6 +32,19 @@ jobs:
             exit 1
           fi
 
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # A CalVer tag pushed by hand on another branch would otherwise publish a stable image and move latest.
+      - name: Require the tagged commit on main
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::Tag '${GITHUB_REF_NAME}' points to $(git rev-parse --short HEAD), which is not on main. Tag a commit of main."
+            exit 1
+          fi
+
   notes-check:
     needs: [validate-tag]
     runs-on: ubuntu-latest
