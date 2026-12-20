@@ -1,8 +1,9 @@
 # Deployment
 
 !!! note "This site tracks `main`"
-    These pages describe the `latest` image and the `main` branch. For an older version, use the
-    [GitHub Releases](https://github.com/fnayou/podcastify/releases) and pin that image tag.
+    These pages describe the `latest` image and the `main` branch. Releases use calendar versions
+    (`vYYYY.M.PATCH`); to stay on one, pin its image tag, such as `fnayou/podcastify:2026.12.0`, and
+    read its notes on [GitHub Releases](https://github.com/fnayou/podcastify/releases).
 
 ## Quick Run from Docker Hub
 

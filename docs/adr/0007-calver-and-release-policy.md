@@ -102,6 +102,12 @@ until the first CalVer release is published. Then all of them are deleted (git
 tags, locally and on origin). What happens to their GitHub Releases and Docker
 Hub tags is decided at that moment.
 
+Outcome, 2026-12-20: after `v2026.12.0` was published, the four tags were deleted
+locally and on origin, their four GitHub Releases were deleted, and the Docker Hub
+tags `1.1`, `1.1.0`, `1.1.1`, `v1.0.0`, `v1.0.1`, `v1.1.0`, `v1.1.1` and the
+signature tag of the `v1.0.1` image were removed. `CHANGELOG.md` is the only
+record of the 1.x releases. The README announces the CalVer scheme.
+
 ### Docker Hub description
 
 The Docker Hub overview is synced from `README.md` when a release is published.

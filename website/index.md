@@ -6,8 +6,9 @@ Drop audio files into a folder, add a small YAML file, and Podcastify writes an 
 container (nginx and Python) serves the feeds and the media.
 
 !!! note "This site tracks `main`"
-    These pages describe the `latest` image and the `main` branch. For an older version, use the
-    [GitHub Releases](https://github.com/fnayou/podcastify/releases) and pin that image tag.
+    These pages describe the `latest` image and the `main` branch. Releases use calendar versions
+    (`vYYYY.M.PATCH`); to stay on one, pin its image tag, such as `fnayou/podcastify:2026.12.0`, and
+    read its notes on [GitHub Releases](https://github.com/fnayou/podcastify/releases).
 
 ## Quick start
 
