@@ -59,13 +59,26 @@ class TestFingerprint:
         os.utime(public / "myshow" / "ep01.mp3", (0, 0))
         assert FeedWatcher.fingerprint() != before
 
-    def test_ignores_generated_feeds_and_other_files(self, roots):
+    def test_covers_all_public_files_but_ignores_dotfiles_and_generated_feeds(self, roots):
         podcasts, public = roots
         before = FeedWatcher.fingerprint()
         (public / "myshow.xml").write_text("<rss/>", encoding="utf-8")
         (public / ".myshow.abc.xml.tmp").write_text("x", encoding="utf-8")
-        (public / "myshow" / "cover.jpg").write_bytes(b"\x00")
+        (public / "myshow" / ".temp").write_bytes(b"x")
+        (public / "myshow" / "cover.jpg").write_bytes(b"cover")
         (podcasts / "notes.txt").write_text("x", encoding="utf-8")
+        after = FeedWatcher.fingerprint()
+        assert after != before
+        assert {Path(entry[0]).name for entry in after} == {"cover.jpg", "ep01.mp3", "myshow-podcast.yaml"}
+
+    def test_retired_marker_is_not_fingerprinted(self, roots):
+        _, public = roots
+        marker = public / ".retired"
+        marker.mkdir()
+        retired = marker / "myshow"
+        retired.write_text("x", encoding="utf-8")
+        before = FeedWatcher.fingerprint()
+        os.utime(retired, (0, 0))
         assert FeedWatcher.fingerprint() == before
 
     def test_missing_roots_give_empty_fingerprint(self, tmp_path, monkeypatch):
@@ -83,6 +96,19 @@ class TestFingerprint:
 
         mocker.patch.object(Path, "stat", autospec=True, side_effect=stat)
         assert [Path(entry[0]).name for entry in FeedWatcher.fingerprint()] == ["myshow-podcast.yaml"]
+
+    def test_directory_scan_error_propagates(self, roots, mocker):
+        podcasts, _ = roots
+        real_iterdir = Path.iterdir
+
+        def iterdir(path):
+            if path == podcasts:
+                raise PermissionError("temporarily unreadable")
+            return real_iterdir(path)
+
+        mocker.patch.object(Path, "iterdir", autospec=True, side_effect=iterdir)
+        with pytest.raises(PermissionError, match="temporarily unreadable"):
+            FeedWatcher.fingerprint()
 
 
 class TestCheck:
@@ -112,6 +138,29 @@ class TestCheck:
         record = next(r for r in caplog.records if "1 podcast(s) failed" in r.message)
         assert record.levelname == "ERROR"
 
+    def test_scan_error_keeps_last_good_state(self, roots, processor, mocker, caplog):
+        watcher = FeedWatcher(processor, interval=5)
+        last_good = watcher.last
+        mocker.patch.object(FeedWatcher, "fingerprint", side_effect=PermissionError("temporary failure"))
+        assert watcher.check() is None
+        assert watcher.last == last_good
+        processor.process_all_podcasts.assert_not_called()
+        assert "Could not scan for changes: temporary failure; keeping the last state" in caplog.text
+
+    def test_failed_baseline_starts_empty_and_first_success_regenerates(self, roots, processor, mocker, caplog):
+        fingerprint = FeedWatcher.fingerprint()
+        mocker.patch.object(
+            FeedWatcher,
+            "fingerprint",
+            side_effect=[PermissionError("baseline unavailable"), fingerprint],
+        )
+        watcher = FeedWatcher(processor, interval=5)
+        assert watcher.last is None
+        assert "Could not scan for changes: baseline unavailable; keeping the last state" in caplog.text
+        assert watcher.check() == 0
+        assert watcher.last == fingerprint
+        processor.process_all_podcasts.assert_called_once()
+
 
 class TestRun:
     def test_sleeps_the_interval_between_checks(self, roots, processor, mocker):
@@ -122,6 +171,15 @@ class TestRun:
             watcher.run()
         assert [c.args for c in sleep.call_args_list] == [(7,), (7,)]
         assert check.call_count == 1
+
+    def test_check_exception_is_logged_and_polling_continues(self, roots, processor, mocker, caplog):
+        mocker.patch("podcastify.cli.time.sleep", side_effect=[None, None, StopLoop])
+        watcher = FeedWatcher(processor, interval=7)
+        check = mocker.patch.object(watcher, "check", side_effect=[RuntimeError("scan exploded"), None])
+        with pytest.raises(StopLoop):
+            watcher.run()
+        assert check.call_count == 2
+        assert "Watcher check failed; continuing to poll" in caplog.text
 
 
 class TestWatchCommand:

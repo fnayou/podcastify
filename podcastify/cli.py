@@ -4,6 +4,7 @@ import fcntl
 import logging
 import os
 import re
+import stat
 import tempfile
 import time
 from datetime import datetime
@@ -295,28 +296,44 @@ class FeedWatcher:
     def __init__(self, processor: PodcastProcessor, interval: int, initial_run: bool = False):
         self.processor = processor
         self.interval = interval
-        self.last: Optional[Tuple[Tuple[str, int, int], ...]] = None if initial_run else self.fingerprint()
+        self.last: Optional[Tuple[Tuple[str, int, int], ...]] = None
+        if not initial_run:
+            try:
+                self.last = self.fingerprint()
+            except OSError as error:
+                logger.warning(f"Could not scan for changes: {error}; keeping the last state")
 
     @classmethod
     def fingerprint(cls) -> Tuple[Tuple[str, int, int], ...]:
         candidates: List[Path] = []
         if Config.PODCASTS_ROOT.is_dir():
-            candidates += [p for p in Config.PODCASTS_ROOT.iterdir() if p.name.endswith(cls.CONFIG_SUFFIXES)]
+            candidates += [
+                p
+                for p in Config.PODCASTS_ROOT.iterdir()
+                if not p.name.startswith(".") and p.name.endswith(cls.CONFIG_SUFFIXES)
+            ]
         if Config.PUBLIC_ROOT.is_dir():
             for pub_dir in Config.PUBLIC_ROOT.iterdir():
-                if pub_dir.is_dir():
-                    candidates += [p for p in pub_dir.iterdir() if p.suffix.lower() in Config.MEDIA_TYPES]
+                if pub_dir.name.startswith(".") or not pub_dir.is_dir():
+                    continue
+                candidates += [p for p in pub_dir.iterdir() if not p.name.startswith(".")]
         entries = []
         for path in candidates:
             try:
                 st = path.stat()
             except OSError:
                 continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
             entries.append((str(path), st.st_size, st.st_mtime_ns))
         return tuple(sorted(entries))
 
     def check(self) -> Optional[int]:
-        current = self.fingerprint()
+        try:
+            current = self.fingerprint()
+        except OSError as error:
+            logger.warning(f"Could not scan for changes: {error}; keeping the last state")
+            return None
         if current == self.last:
             return None
         self.last = current
@@ -332,7 +349,10 @@ class FeedWatcher:
         logger.info(f"Watching configs and media for changes every {self.interval}s")
         while True:
             time.sleep(self.interval)
-            self.check()
+            try:
+                self.check()
+            except Exception:
+                logger.exception("Watcher check failed; continuing to poll")
 
 
 def _positive_int(value: str) -> int:

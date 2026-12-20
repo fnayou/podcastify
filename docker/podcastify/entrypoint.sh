@@ -67,10 +67,11 @@ esac
 
 watch_args=""
 if [ "$run_on_start" = "true" ]; then
+  # A boot generation needs a follow-up poll to catch files added during generation.
+  watch_args="--initial-run"
   echo "🎙️  Running generator at startup..."
   if ! $RUNAS python /app/app.py generate; then
     echo "⚠️  Generator exited non-zero; continuing to serve existing content"
-    watch_args="--initial-run"
   fi
 fi
 
