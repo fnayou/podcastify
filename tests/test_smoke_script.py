@@ -51,6 +51,12 @@ class TestSmokeScript:
         assert "-e PUBLISH_INDEX=true" in text
         assert '/smoke.xml" "$WORK/index.html"' in text
 
+    def test_checks_opus_type_media_cache_and_uncached_errors(self):
+        text = SCRIPT.read_text(encoding="utf-8")
+        assert '[ "$ctype" = "audio/opus" ]' in text
+        assert '[ "$cache" = "public, max-age=86400" ]' in text
+        assert '[ "$cache" = "no-store" ]' in text
+
     def test_checks_retired_feed_returns_410(self):
         text = SCRIPT.read_text(encoding="utf-8")
         assert "retired: true" in text

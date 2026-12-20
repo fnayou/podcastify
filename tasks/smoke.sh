@@ -31,12 +31,18 @@ status() {
   curl -sS --max-time 2 -o /dev/null -w '%{http_code}' "$1"
 }
 
+cache_control() {
+  curl -sS --max-time 2 -o /dev/null -D - "$1" | tr -d '\r' | sed -n 's/^[Cc]ache-[Cc]ontrol: //p'
+}
+
 fetch() {
   curl -fsS --retry 30 --retry-delay 1 --retry-connrefused --retry-all-errors --max-time 2 "$@"
 }
 
 mkdir -p "$WORK/podcasts" "$WORK/public/smoke"
 cp "$(dirname "$0")/../tests/fixtures/audio/cbr.mp3" "$WORK/public/smoke/ep01.mp3"
+# Not in the feed (explicit episode list); only checks how nginx serves opus.
+cp "$(dirname "$0")/../tests/fixtures/audio/cbr.mp3" "$WORK/public/smoke/extra.opus"
 cat > "$WORK/podcasts/smoke-podcast.yaml" <<'EOF'
 name: "smoke"
 title: "Smoke"
@@ -68,6 +74,13 @@ ctype="$(curl -sS --max-time 2 -o /dev/null -w '%{content_type}' "http://127.0.0
 [ "$ctype" = "application/rss+xml; charset=utf-8" ] || fail "/smoke.xml content type is ${ctype}"
 grep -q '<itunes:duration>0:01</itunes:duration>' "$WORK/smoke.xml" || fail "episode duration not read from the media file"
 fetch -o /dev/null "http://127.0.0.1:${PORT}/smoke/ep01.mp3" || fail "episode media not served"
+opus="http://127.0.0.1:${PORT}/smoke/extra.opus"
+ctype="$(curl -sS --max-time 2 -o /dev/null -w '%{content_type}' "$opus")"
+[ "$ctype" = "audio/opus" ] || fail "/smoke/extra.opus content type is ${ctype}, expected audio/opus"
+cache="$(cache_control "$opus")"
+[ "$cache" = "public, max-age=86400" ] || fail "/smoke/extra.opus Cache-Control is '${cache}'"
+cache="$(cache_control "http://127.0.0.1:${PORT}/smoke/missing.mp3")"
+[ "$cache" = "no-store" ] || fail "a 404 carries Cache-Control '${cache}', expected no-store"
 
 owner="$(docker exec "$NAME" sh -c 'stat -c %u /proc/$(pidof -s nginx)')"
 [ "$owner" = "1000" ] || fail "nginx runs as uid ${owner}, expected 1000"
