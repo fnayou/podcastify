@@ -303,6 +303,41 @@ class TestCache:
         MediaProcessor._load_disk_cache()
         assert MediaProcessor._duration_cache == {("/b.mp3", 5.5): 3.0}
 
+    def test_undecodable_cache_is_ignored_with_a_warning(self, cache_file, caplog):
+        cache_file.write_bytes(b"\xff\xfe{\x00}\x00")
+        MediaProcessor._load_disk_cache()
+        warnings = _warnings(caplog)
+        assert len(warnings) == 1
+        assert warnings[0].startswith("Failed to load duration cache: ")
+        assert MediaProcessor._duration_cache == {}
+
+    def test_values_the_guards_could_not_produce_are_dropped(self, cache_file):
+        payload = (
+            '{"version": %d, "durations": {'
+            '"/ok.mp3|1.0": 3.5, "/int.mp3|1.0": 60, "/failed.mp3|1.0": null, '
+            '"/text.mp3|1.0": "3.5", "/bool.mp3|1.0": true, "/zero.mp3|1.0": 0, '
+            '"/neg.mp3|1.0": -1.0, "/nan.mp3|1.0": NaN, "/inf.mp3|1.0": Infinity, '
+            '"/list.mp3|1.0": [1]}}'
+        ) % MediaProcessor.CACHE_VERSION
+        cache_file.write_text(payload, encoding="utf-8")
+        MediaProcessor._load_disk_cache()
+        assert MediaProcessor._duration_cache == {
+            ("/ok.mp3", 1.0): 3.5,
+            ("/int.mp3", 1.0): 60,
+            ("/failed.mp3", 1.0): None,
+        }
+
+    def test_undecodable_legacy_cache_is_left_in_place_with_a_warning(self, cache_file, tmp_path, monkeypatch, caplog):
+        public_root = tmp_path / "public"
+        public_root.mkdir()
+        monkeypatch.setattr("podcastify.config.Config.PUBLIC_ROOT", public_root)
+        legacy = public_root / cache_file.name
+        legacy.write_bytes(b"\xff\xfe{\x00}\x00")
+        MediaProcessor._load_disk_cache()
+        assert legacy.exists()
+        assert not cache_file.exists()
+        assert any(w.startswith("Failed to migrate legacy cache: ") for w in _warnings(caplog))
+
     def test_corrupt_cache_warns_with_reason(self, cache_file, caplog):
         cache_file.write_text("{not json", encoding="utf-8")
         MediaProcessor._load_disk_cache()

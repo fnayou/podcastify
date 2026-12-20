@@ -41,7 +41,8 @@ class MediaProcessor:
             return
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
+        # ValueError covers JSONDecodeError and UnicodeDecodeError: a damaged file is a cache miss, not a failed run.
+        except (OSError, ValueError) as e:
             logger.warning(f"Failed to load duration cache: {e}")
             return
         if not isinstance(data, dict) or data.get("version") != cls.CACHE_VERSION:
@@ -51,12 +52,23 @@ class MediaProcessor:
         if not isinstance(durations, dict):
             return
         for key, val in durations.items():
+            if not cls._is_cacheable(val):
+                continue
             parts = key.rsplit("|", 1)
             if len(parts) == 2:
                 try:
                     cls._duration_cache[(parts[0], float(parts[1]))] = val
                 except ValueError:
                     continue
+
+    @staticmethod
+    def _is_cacheable(val: object) -> bool:
+        # A cached value bypasses the read guards, so only what they could have produced is trusted.
+        if val is None:
+            return True
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            return False
+        return math.isfinite(val) and val > 0
 
     @classmethod
     def _migrate_legacy_cache(cls) -> None:
@@ -73,7 +85,7 @@ class MediaProcessor:
                     legacy_path.unlink()
                     logger.info(f"Migrated cache from {legacy_path} to {new_path}")
                     logger.debug(f"Cache migration: {len(legacy_data)} entries moved")
-            except (OSError, json.JSONDecodeError) as e:
+            except (OSError, ValueError) as e:
                 logger.warning(f"Failed to migrate legacy cache: {e}")
 
     @classmethod
