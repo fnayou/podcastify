@@ -42,14 +42,14 @@ jobs:
       fail-fast: false
       matrix:
         arch: [amd64, arm64]
+    # Read the image from the registry, not the daemon: on the amd64 runner a daemon
+    # holding only the arm64 content of the index cannot export it to Trivy.
     env:
       TRIVY_PLATFORM: linux/${{ matrix.arch }}
+      TRIVY_IMAGE_SRC: remote
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Pull published image
-        run: docker pull --platform "$TRIVY_PLATFORM" "$IMAGE_REF"
 
       - name: Trivy scan (fail on CRITICAL and HIGH)
         id: trivy
