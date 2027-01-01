@@ -1,5 +1,5 @@
 cfgv==3.5.0
-coverage==7.18.0
+coverage==7.18.1
 distlib==0.4.5
 filelock==4.7.0
 identify==2.6.20
@@ -9,10 +9,10 @@ packaging==26.4
 platformdirs==4.16.0
 pluggy==1.7.0
 pre-commit==4.7.0
-pygments==2.21.0
+pygments==2.21.1
 pytest==9.2.0
 pytest-cov==7.1.0
 pytest-mock==3.17.0
-python-discovery==1.9.15
+python-discovery==1.9.16
 ruff==0.17.8
 virtualenv==21.19.0
